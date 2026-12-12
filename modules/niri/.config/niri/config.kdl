@@ -1,0 +1,392 @@
+workspace "Productivity"
+workspace "Study"
+workspace "Media"
+
+cursor {
+    xcursor-theme "MacTahoe-cursors"
+    xcursor-size 24
+}
+
+environment {
+    XCURSOR_THEME "MacTahoe-cursors"
+    XCURSOR_SIZE "24"
+    QT_QPA_PLATFORMTHEME "qt6ct"
+}
+
+input {
+    keyboard {
+        xkb {
+
+        }
+
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+        scroll-factor 0.15
+    }
+
+    mouse {
+        accel-profile "flat"
+    }
+
+    trackpoint {
+    }
+
+}
+
+// @DISPLAY@
+
+layout {
+    background-color "#000000"
+    gaps 12
+
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+
+    }
+
+    default-column-width { proportion 0.5; }
+
+    focus-ring {
+        off
+
+        width 1.5
+
+        active-color "#45475a"
+
+        inactive-color "#505050"
+
+    }
+
+    border {
+        on
+        width 1.5
+        active-gradient from="#63779f" to="#45475a" angle=45
+        inactive-color "#505050"
+
+        urgent-color "#9b0000"
+
+    }
+
+    shadow {
+        on
+
+        softness 30
+
+        spread 5
+
+        offset x=0 y=5
+
+        color "#0007"
+    }
+
+    struts {
+    }
+}
+
+spawn-at-startup "/usr/bin/timeout" "22" "@HOME@/.local/libexec/login-fade" "--restore"
+spawn-at-startup "waybar"
+spawn-sh-at-startup "if test -f ~/Pictures/wall.png; then exec swaybg -i ~/Pictures/wall.png -m fill; else exec swaybg -c '#1e1e2e'; fi"
+spawn-at-startup "/usr/lib/soteria-polkit/soteria"
+spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
+spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+prefer-no-csd
+
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %I-%M-%S %p.png"
+
+animations {
+
+}
+
+blur {
+    passes 3
+    offset 3.0
+    noise 0.1
+    saturation 1.5
+}
+
+layer-rule {
+    match namespace="^launcher$"
+
+    background-effect {
+        blur false
+    }
+    geometry-corner-radius 12
+    shadow {
+        on
+    }
+
+}
+
+layer-rule {
+    match namespace="^waybar(-music|-tray)?$"
+    background-effect { xray false; }
+    shadow { off; }
+    opacity 0.90
+}
+layer-rule {
+    match namespace="^waybar-tray$"
+    background-effect { blur true; }
+    geometry-corner-radius 14
+}
+
+window-rule {
+    match app-id=r#"^org\.wezfurlong\.wezterm$"#
+    default-column-width {}
+}
+
+window-rule {
+    match app-id=r#"(?i)^(blueman(-manager|-adapters)?|org\.blueman\.(Manager|Adapters)|nm-connection-editor|nwg-look|qt[56]ct|kvantummanager|pavucontrol|gnome-control-center|org\.gnome\.Settings)$"#
+    match app-id=r#"(?i)^(localsend|localsend_app|org\.localsend\.localsend_app|qv4l2|qvidcap|qtscrcpy|scrcpy|com\.genymobile\.scrcpy|pinentry-qt|org\.gnupg\.pinentry-qt)$"#
+    match app-id=r#"(?i)^(mpv|qview|com\.interversehq\.qView|org\.gnome\.Papers-previewer)$"#
+    match app-id=r#"(?i)^(io\.github\.knightinfected\.PipeWireControlCenter|pipewire-control-center|pwvucontrol|nm-applet|blueman-sendto|blueman-services|blueman-assistant)$"#
+    match app-id=r#"(?i)^(org\.gnome\.(DiskUtility|FileRoller|seahorse\.Application)|gnome-disks|gnome-disk-image-(mounter|writer)|gparted(bin)?|file-roller|seahorse|gcr-(viewer|prompter)|gkbd-keyboard-display)$"#
+    match app-id=r#"(?i)^(org\.kde\.(knewstuff-dialog6|kwalletd6?|ksecretd|kcm.*)|kcmshell6|qdbusviewer|lstopo(-no-graphics)?|xgps(speed)?|yt-dlp-gui|user-dirs-update-gtk)$"#
+    match app-id=r#"(?i)^(xdg-desktop-portal-(gtk|gnome)|org\.freedesktop\.impl\.portal\.desktop\.(gtk|gnome))$"#
+    open-floating true
+}
+
+window-rule {
+    match app-id=r#"(?i)^(org\.qbittorrent\.qBittorrent|qbittorrent|org\.telegram\.desktop|telegram-desktop|zapfast|ytm-rs|vlc|org\.kde\.haruna|haruna)$"# title=r#"(?i)^(settings|preferences|options|add new torrent|open media|adjustments and effects|media information)( [—-] .*)?$"#
+    open-floating true
+}
+
+window-rule {
+    match app-id="^kitty$"
+    background-effect {
+        blur true
+    }
+}
+
+window-rule {
+    match app-id=r#"(?i)^(org\.gnome\.Nautilus|nautilus)$"#
+    opacity 0.94
+    background-effect {
+        blur true
+    }
+}
+
+window-rule {
+    match app-id=r#"(?i)^(chatgpt|com\.openai\.chatgpt|code|code-oss|com\.microsoft\.VSCode|sublime_text|sublime-text|org\.neovim\.nvim|nvim|qtcreator|designer|linguist)$"#
+    open-on-workspace "Productivity"
+}
+window-rule {
+    match app-id=r#"(?i)^(org\.gnome\.Papers|papers|org\.pwmt\.zathura(-pdf-mupdf)?|zathura)$"#
+    open-on-workspace "Study"
+}
+window-rule {
+    match app-id=r#"(?i)^(brave(-browser)?(-origin)?(-bin)?|ytm-rs|zapfast)$"#
+    exclude title=r#"(?i)^(picture[- ]in[- ]picture.*|pictureinpicture|pip( video)?|video pop[- ]out|mini[- ]player|.+ [—-] picture[- ]in[- ]picture)$"#
+    open-on-workspace "Media"
+}
+
+window-rule {
+    match app-id=r#"(?i)^(brave-origin|brave-browser(-origin)?|firefox|org\.mozilla\.firefox)$"#
+    match app-id=r#"(?i)^(libreoffice(-writer|-calc|-impress|-draw|-base|-math|-startcenter)?|org\.libreoffice\.LibreOffice)$"#
+    default-column-width { proportion 0.9; }
+}
+
+window-rule {
+    match title=r#"(?i)^(picture[- ]in[- ]picture( window)?|pictureinpicture|pip video|video pop[- ]out|mini[- ]player)$"#
+    match app-id=r#"(?i)^(firefox|org\.mozilla\.firefox|brave.*|chrom(e|ium).*|zen.*|org\.telegram\.desktop|telegram-desktop|mpv|vlc|haruna|org\.kde\.haruna|cine|io\.github\.diegopvlk\.Cine|ytm-rs)$"# title=r#"(?i)^(pip|picture[- ]in[- ]picture [—-] .+|.+ [—-] picture[- ]in[- ]picture)$"#
+    match app-id=r#"(?i)^(pip|picture[-_]?in[-_]?picture|mpv-pip)$"#
+    default-column-width {}
+    default-window-height {}
+    open-floating true
+    open-focused false
+    open-fullscreen false
+    default-floating-position x=12 y=12 relative-to="bottom-right"
+}
+
+/-window-rule {
+    match app-id=r#"^org\.keepassxc\.KeePassXC$"#
+    match app-id=r#"^org\.gnome\.World\.Secrets$"#
+
+    block-out-from "screen-capture"
+
+}
+
+window-rule {
+    geometry-corner-radius 10
+    clip-to-geometry true
+}
+
+binds {
+
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    Mod+W { spawn "sh" "-c" "cliphist list | fuzzel --dmenu --with-nth 2 | cliphist decode | wl-copy"; }
+    Mod+E hotkey-overlay-title="Open Files" { spawn-sh "nautilus -w"; }
+    Mod+Z hotkey-overlay-title="Open Brave Origin" { spawn "brave-origin"; }
+    Mod+T hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty"; }
+    Mod+D hotkey-overlay-title="Run an Application: fuzzel" { spawn-sh "if test -x ~/.local/libexec/fuzzel-motion; then exec ~/.local/libexec/fuzzel-motion --prompt=; else exec fuzzel --prompt=; fi"; }
+    Super+Alt+L repeat=false hotkey-overlay-title="Lock the Screen" { spawn "@HOME@/.local/libexec/session-transition" "lock"; }
+    Super+Alt+S allow-when-locked=true hotkey-overlay-title=null { spawn-sh "pkill orca || exec orca"; }
+    Super+Shift+W { spawn "sh" "-c" "exec ~/.config/waybar/scripts/launch.sh"; }
+
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02+ -l 1.0"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02-"; }
+    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
+
+    XF86AudioPlay        allow-when-locked=true { spawn-sh "playerctl play-pause"; }
+    XF86AudioStop        allow-when-locked=true { spawn-sh "playerctl stop"; }
+    XF86AudioPrev        allow-when-locked=true { spawn-sh "playerctl previous"; }
+    XF86AudioNext        allow-when-locked=true { spawn-sh "playerctl next"; }
+
+    XF86MonBrightnessUp allow-when-locked=true { spawn "@HOME@/.local/libexec/smooth-backlight" "+.08"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "@HOME@/.local/libexec/smooth-backlight" "-.08"; }
+
+    Mod+O repeat=false { toggle-overview; }
+
+    Mod+Q repeat=false { close-window; }
+
+    Mod+Left  { focus-column-left; }
+    Mod+Down  { focus-workspace-down; }
+    Mod+Up    { focus-workspace-up; }
+    Mod+Right { focus-column-right; }
+    Mod+H     { focus-column-left; }
+    Mod+L     { focus-column-right; }
+
+    Mod+Ctrl+Left  { move-column-left; }
+    Mod+Ctrl+Down  { move-window-down; }
+    Mod+Ctrl+Up    { move-window-up; }
+    Mod+Ctrl+Right { move-column-right; }
+    Mod+Ctrl+H     { move-column-left; }
+    Mod+Ctrl+J     { move-window-down; }
+    Mod+Ctrl+K     { move-window-up; }
+    Mod+Ctrl+L     { move-column-right; }
+
+    Mod+J     { focus-window-or-workspace-down; }
+    Mod+K     { focus-window-or-workspace-up; }
+
+    Mod+Home { focus-column-first; }
+    Mod+End  { focus-column-last; }
+    Mod+Ctrl+Home { move-column-to-first; }
+    Mod+Ctrl+End  { move-column-to-last; }
+
+    Mod+Shift+Left  { focus-monitor-left; }
+    Mod+Shift+Down  { focus-monitor-down; }
+    Mod+Shift+Up    { focus-monitor-up; }
+    Mod+Shift+Right { focus-monitor-right; }
+    Mod+Shift+H     { focus-monitor-left; }
+    Mod+Shift+J     { focus-monitor-down; }
+    Mod+Shift+K     { focus-monitor-up; }
+    Mod+Shift+L     { focus-monitor-right; }
+
+    Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+Down  { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+Up    { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+Right { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+H     { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+J     { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+K     { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+L     { move-column-to-monitor-right; }
+
+    Mod+Page_Down      { focus-workspace-down; }
+    Mod+Page_Up        { focus-workspace-up; }
+    Mod+U              { focus-workspace-down; }
+    Mod+I              { focus-workspace-up; }
+    Mod+Ctrl+Page_Down { move-column-to-workspace-down; }
+    Mod+Ctrl+Page_Up   { move-column-to-workspace-up; }
+    Mod+Ctrl+U         { move-column-to-workspace-down; }
+    Mod+Ctrl+I         { move-column-to-workspace-up; }
+
+    Mod+Shift+Page_Down { move-workspace-down; }
+    Mod+Shift+Page_Up   { move-workspace-up; }
+    Mod+Shift+U         { move-workspace-down; }
+    Mod+Shift+I         { move-workspace-up; }
+
+    Mod+WheelScrollDown      cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp        cooldown-ms=150 { focus-workspace-up; }
+    Mod+Ctrl+WheelScrollDown cooldown-ms=150 { move-column-to-workspace-down; }
+    Mod+Ctrl+WheelScrollUp   cooldown-ms=150 { move-column-to-workspace-up; }
+
+    Mod+WheelScrollRight      { focus-column-right; }
+    Mod+WheelScrollLeft       { focus-column-left; }
+    Mod+Ctrl+WheelScrollRight { move-column-right; }
+    Mod+Ctrl+WheelScrollLeft  { move-column-left; }
+
+    Mod+Shift+WheelScrollDown      { focus-column-right; }
+    Mod+Shift+WheelScrollUp        { focus-column-left; }
+    Mod+Ctrl+Shift+WheelScrollDown { move-column-right; }
+    Mod+Ctrl+Shift+WheelScrollUp   { move-column-left; }
+
+    Mod+1 { focus-workspace "Productivity"; }
+    Mod+2 { focus-workspace "Study"; }
+    Mod+3 { focus-workspace "Media"; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+    Mod+Ctrl+1 { move-column-to-workspace "Productivity"; }
+    Mod+Ctrl+2 { move-column-to-workspace "Study"; }
+    Mod+Ctrl+3 { move-column-to-workspace "Media"; }
+    Mod+Ctrl+4 { move-column-to-workspace 4; }
+    Mod+Ctrl+5 { move-column-to-workspace 5; }
+    Mod+Ctrl+6 { move-column-to-workspace 6; }
+    Mod+Ctrl+7 { move-column-to-workspace 7; }
+    Mod+Ctrl+8 { move-column-to-workspace 8; }
+    Mod+Ctrl+9 { move-column-to-workspace 9; }
+
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    Mod+Comma  { consume-window-into-column; }
+    Mod+Period { expel-window-from-column; }
+
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { switch-preset-column-width-back; }
+
+    Mod+Ctrl+Shift+R { switch-preset-window-height; }
+    Mod+Ctrl+R { reset-window-height; }
+
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+
+    Mod+M { maximize-window-to-edges; }
+
+    Mod+Ctrl+F { expand-column-to-available-width; }
+
+    Mod+C { center-column; }
+
+    Mod+Ctrl+C { center-visible-columns; }
+
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+
+    Mod+Shift+Minus { set-window-height "-10%"; }
+    Mod+Shift+Equal { set-window-height "+10%"; }
+
+    Mod+V       { toggle-window-floating; }
+
+    Print { screenshot; }
+    Ctrl+Print { screenshot-screen; }
+    Alt+Print { screenshot-window; }
+
+    Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+
+    Mod+Shift+E repeat=false { spawn "@HOME@/.local/libexec/session-transition" "logout"; }
+    Ctrl+Alt+Delete repeat=false { spawn "@HOME@/.local/libexec/session-transition" "logout"; }
+
+    Mod+Shift+P repeat=false { spawn "@HOME@/.local/libexec/session-transition" "monitors"; }
+}
+
+overview {
+    backdrop-color "#11111b"
+}
+

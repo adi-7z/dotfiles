@@ -1,0 +1,13 @@
+font=JetBrainsMono Nerd Font 10
+max-icon-size=36
+height=130
+anchor=top-left
+margin=10
+icons=1
+default-timeout=4000
+background-color=#1e1e2e
+text-color=#cdd6f4
+border-color=#566281
+border-size=2
+progress-color=over #313244
+border-radius=7

@@ -1,0 +1,16 @@
+meson
+ninja
+gtk4-layer-shell
+libadwaita
+libnm
+json-glib
+polkit
+fcft
+resvg
+pixman
+libpng
+libxkbcommon
+pam
+cairo
+gdk-pixbuf2
+scdoc

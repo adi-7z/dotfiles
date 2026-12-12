@@ -1,0 +1,129 @@
+/* GTK tears down a popup immediately on selection. Keep only its rendered
+ * pixels for the exit transition. No grab, keyboard focus or input region. */
+typedef struct {
+    GWeakRef tray;
+    cairo_surface_t *image;
+    gint64 start;
+    guint tick;
+    double alpha,initial;
+    int right,bottom,width,height;
+    gboolean placed;
+} MenuFade;
+
+static void menu_free(gpointer data) {
+    MenuFade *f=data;
+    g_weak_ref_clear(&f->tray);
+    g_clear_pointer(&f->image,cairo_surface_destroy);
+    g_free(f);
+}
+static gboolean menu_in(GtkWidget *w,GdkFrameClock *clock,gpointer data) {
+    MenuFade *f=data;
+    gint64 now=gdk_frame_clock_get_frame_time(clock);
+    if(!f->start) f->start=now;
+    f->alpha=row_ease((now-f->start)/145000.);
+    gtk_widget_queue_draw(w);
+    if(f->alpha<1) return G_SOURCE_CONTINUE;
+    f->tick=0;
+    return G_SOURCE_REMOVE;
+}
+static gboolean menu_paint(GtkWidget *w,cairo_t *cr,gpointer unused G_GNUC_UNUSED) {
+    MenuFade *f=g_object_get_data(G_OBJECT(w),"wb-menu-fade");
+    if(!f) return FALSE;
+    int width=gtk_widget_get_allocated_width(w),height=gtk_widget_get_allocated_height(w);
+    if(width<2 || height<2) return FALSE;
+    GtkWidget *menu=gtk_bin_get_child(GTK_BIN(w));
+    if(!GTK_IS_MENU(menu) || !gtk_widget_get_mapped(menu)) return FALSE;
+    GtkWindow *tray=g_weak_ref_get(&f->tray);
+    if(!tray) return FALSE;
+    int x,y;
+    gdk_window_get_position(gtk_widget_get_window(w),&x,&y);
+    f->right=gtk_layer_get_margin(tray,GTK_LAYER_SHELL_EDGE_RIGHT)+
+        gtk_widget_get_allocated_width(GTK_WIDGET(tray))-x-width;
+    f->bottom=gtk_layer_get_margin(tray,GTK_LAYER_SHELL_EDGE_BOTTOM)+
+        gtk_widget_get_allocated_height(GTK_WIDGET(tray))-y-height;
+    f->placed=f->bottom>=0 && f->right>=0;
+    g_object_unref(tray);
+    if(!f->image || width!=f->width || height!=f->height) {
+        g_clear_pointer(&f->image,cairo_surface_destroy);
+        f->width=width; f->height=height;
+        int s=gtk_widget_get_scale_factor(w);
+        f->image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width*s,height*s);
+        cairo_surface_set_device_scale(f->image,s,s);
+    }
+    cairo_t *ctx=cairo_create(f->image);
+    cairo_set_operator(ctx,CAIRO_OPERATOR_CLEAR);
+    cairo_paint(ctx);
+    cairo_set_operator(ctx,CAIRO_OPERATOR_OVER);
+    gtk_widget_draw(menu,ctx);
+    cairo_destroy(ctx);
+    cairo_set_source_surface(cr,f->image,0,0);
+    cairo_paint_with_alpha(cr,f->alpha);
+    return TRUE;
+}
+static gboolean ghost_draw(GtkWidget *w G_GNUC_UNUSED,cairo_t *cr,MenuFade *f) {
+    cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_surface(cr,f->image,0,0);
+    cairo_paint_with_alpha(cr,f->alpha);
+    return TRUE;
+}
+static gboolean ghost_frame(GtkWidget *w,GdkFrameClock *clock,gpointer data) {
+    MenuFade *f=data;
+    double t=(gdk_frame_clock_get_frame_time(clock)-f->start)/125000.;
+    if(t>=1) {
+        gtk_widget_destroy(w);
+        return G_SOURCE_REMOVE;
+    }
+    f->alpha=(1-row_ease(t))*f->initial;
+    gtk_widget_queue_draw(w);
+    return G_SOURCE_CONTINUE;
+}
+static void menu_out(GtkWidget *w,gpointer unused G_GNUC_UNUSED) {
+    MenuFade *f=g_object_steal_data(G_OBJECT(w),"wb-menu-fade");
+    if(!f) return;
+    if(f->tick) gtk_widget_remove_tick_callback(w,f->tick);
+    GtkWindow *tray=g_weak_ref_get(&f->tray);
+    if(!tray || !f->placed || !f->image || f->alpha<=0 || !gtk_widget_get_mapped(GTK_WIDGET(tray))) {
+        g_clear_object(&tray);
+        menu_free(f);
+        return;
+    }
+    GtkWidget *ghost=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    GtkWindow *win=GTK_WINDOW(ghost);
+    gtk_layer_init_for_window(win);
+    gtk_layer_set_namespace(win,"tray-menu-exit");
+    gtk_layer_set_monitor(win,gtk_layer_get_monitor(tray));
+    g_object_unref(tray);
+    gtk_layer_set_exclusive_zone(win,-1);
+    gtk_layer_set_keyboard_mode(win,GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
+    gtk_layer_set_layer(win,GTK_LAYER_SHELL_LAYER_TOP);
+    gtk_layer_set_anchor(win,GTK_LAYER_SHELL_EDGE_RIGHT,TRUE);
+    gtk_layer_set_anchor(win,GTK_LAYER_SHELL_EDGE_BOTTOM,TRUE);
+    gtk_layer_set_margin(win,GTK_LAYER_SHELL_EDGE_RIGHT,f->right);
+    gtk_layer_set_margin(win,GTK_LAYER_SHELL_EDGE_BOTTOM,f->bottom);
+    gtk_widget_set_size_request(ghost,f->width,f->height);
+    gtk_widget_set_visual(ghost,gtk_widget_get_visual(w));
+    gtk_widget_set_app_paintable(ghost,TRUE);
+    cairo_region_t *empty=cairo_region_create();
+    gtk_widget_input_shape_combine_region(ghost,empty);
+    cairo_region_destroy(empty);
+    f->start=g_get_monotonic_time();
+    g_object_set_data_full(G_OBJECT(ghost),"wb-exit",f,menu_free);
+    f->initial=f->alpha;
+    g_signal_connect(ghost,"draw",G_CALLBACK(ghost_draw),f);
+    gtk_widget_add_tick_callback(ghost,ghost_frame,f,NULL);
+    gtk_widget_show(ghost);
+}
+static void menu_begin(GtkWidget *w,GtkWidget *tray) {
+    if(!tray || !gtk_widget_get_mapped(tray) || g_object_get_data(G_OBJECT(w),"wb-menu-fade")) return;
+    GtkWidget *menu=gtk_bin_get_child(GTK_BIN(w));
+    if(gtk_menu_shell_get_parent_shell(GTK_MENU_SHELL(menu))) return;
+    if(!g_object_get_data(G_OBJECT(w),"wb-menu-paint")) {
+        g_signal_connect(w,"draw",G_CALLBACK(menu_paint),NULL);
+        g_signal_connect(w,"unmap",G_CALLBACK(menu_out),NULL);
+        g_object_set_data(G_OBJECT(w),"wb-menu-paint",GINT_TO_POINTER(1));
+    }
+    MenuFade *f=g_new0(MenuFade,1);
+    g_weak_ref_init(&f->tray,tray);
+    g_object_set_data_full(G_OBJECT(w),"wb-menu-fade",f,menu_free);
+    f->tick=gtk_widget_add_tick_callback(w,menu_in,f,NULL);
+}

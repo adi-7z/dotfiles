@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Stage configurations and built helpers, then copy only changed files."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+from datetime import datetime
+
+ROOT = Path(__file__).resolve().parent
+HOME = Path.home().resolve()
+STATE = HOME / ".local/state/niri-dotfiles"
+MODULES = {p.name for p in (ROOT / "modules").iterdir() if p.is_dir()}
+BUILD = {"bar", "session", "sidebars", "motion", "lock"}
+CORE = "niri bar launcher notifications kitty gtk qt session".split()
+DESKTOP = CORE + ["motion", "lock", "sidebars"]
+GROUPS = {"core": CORE, "desktop": DESKTOP, "all": sorted(MODULES | BUILD)}
+DEPS = {"bar": ["session"], "niri": ["session", "bar", "launcher"],
+        "motion": ["launcher"], "lock": ["session"]}
+
+
+def select(names):
+    result = set()
+    def add(name):
+        if name in GROUPS:
+            for item in GROUPS[name]:
+                add(item)
+        elif name in MODULES | BUILD:
+            if name not in result:
+                result.add(name)
+                for dep in DEPS.get(name, []):
+                    add(dep)
+        else:
+            raise SystemExit(f"Unknown module {name}. Run ./dot list")
+    for name in names:
+        add(name)
+    return sorted(result)
+
+
+def signature(p):
+    if p.is_symlink():
+        return "link:" + os.readlink(p)
+    if not p.exists():
+        return None
+    if not p.is_file():
+        raise RuntimeError(f"Refusing to replace directory or special file {p}")
+    return str(p.stat().st_mode & 0o777) + ":" + hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def target(rel):
+    if rel.is_absolute() or ".." in rel.parts:
+        raise RuntimeError(f"Invalid path {rel}")
+    p = HOME / rel
+    if p.parent.resolve() != p.parent:
+        raise RuntimeError(f"Parent of {p} is redirected by a symlink. Inspect before installing.")
+    return p
+
+
+def replace(src, dst):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+        fresh = Path(tmp) / "file"
+        shutil.copy2(src, fresh, follow_symlinks=False)
+        fresh.replace(dst)
+
+
+def undo(folder):
+    records = json.loads((folder / "changes.json").read_text())
+    for name, (old, new) in records.items():
+        if signature(target(Path(name))) not in (old, new):
+            raise RuntimeError(f"Edited since install: {name}. Save changes before undo.")
+    for name, (old, new) in reversed(list(records.items())):
+        p = target(Path(name))
+        if signature(p) == old:
+            continue
+        if old is None:
+            p.unlink()
+        else:
+            replace(folder / "files" / name, p)
+    (folder / "changes.json").rename(folder / "undone.json")
+    print("Restored files from", folder.name)
+
+
+def stage(tmp, names, opt):
+    tree = tmp / "home"
+    tree.mkdir()
+    for name in names:
+        if name in MODULES:
+            shutil.copytree(ROOT / "modules" / name, tree, symlinks=True, dirs_exist_ok=True)
+    for p in tree.rglob("*"):
+        if p.is_symlink() or not p.is_file():
+            continue
+        data = p.read_bytes()
+        if b"@HOME@" in data:
+            p.write_bytes(data.replace(b"@HOME@", os.fsencode(HOME)))
+    cfg = tree / ".config"
+    if "gtk" in names:
+        for file in ("assets", "gtk.css", "gtk-dark.css"):
+            (cfg / "gtk-4.0" / file).symlink_to("../../.themes/Catppuccin-Dark/gtk-4.0/" + file)
+    if "session" in names:
+        wants = cfg / "systemd/user/graphical-session.target.wants"
+        wants.mkdir(parents=True, exist_ok=True)
+        (wants / "desktop-power-fade.service").symlink_to("../desktop-power-fade.service")
+    if "niri" in names:
+        config = cfg / "niri/config.kdl"
+        display = (ROOT / "laptop.kdl").read_text() if opt.laptop else ""
+        config.write_text(config.read_text().replace("// @DISPLAY@", display))
+        if shutil.which("niri"):
+            subprocess.run(["niri", "validate", "-c", config], check=True)
+    if "bar" in names:
+        config = cfg / "waybar/config.jsonc"
+        if opt.width:
+            config.write_text(config.read_text().replace('"width": 1235', f'"width": {opt.width}'))
+        json.loads(config.read_text())
+    if BUILD.intersection(names):
+        panels = sorted(p.name for p in Path("/sys/class/backlight").glob("*"))
+        panel = opt.backlight or (panels[0] if panels else "none")
+        if not re.fullmatch("[a-zA-Z0-9_.:-]+", panel) or panel in (".", ".."):
+            raise SystemExit("Invalid backlight name")
+        print("Building", *sorted(BUILD.intersection(names)), "· backlight", panel, flush=True)
+        subprocess.run([ROOT / "build.sh", tree, tmp / "work", panel, HOME, *names], check=True)
+    return tree
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("action", choices=("list", "plan", "apply", "undo"))
+    cli.add_argument("modules", nargs="*")
+    cli.add_argument("--laptop", action="store_true", help="original eDP-1 output preset")
+    cli.add_argument("--backlight", help="override /sys/class/backlight device")
+    cli.add_argument("--width", type=int, help="Waybar logical width")
+    opt = cli.parse_args()
+    if opt.action == "list":
+        print("Modules:", *sorted(MODULES | BUILD))
+        for k, group in GROUPS.items():
+            print(k, *group)
+        return
+    if os.geteuid() == 0 or not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(HOME)):
+        cli.error("Run as a regular user with a simple absolute home path")
+    target(Path(".local/state/niri-dotfiles/check"))
+    if opt.action == "undo":
+        if opt.modules:
+            cli.error("undo operates on the latest installation")
+        latest = sorted(STATE.glob("*/changes.json"))
+        if not latest:
+            cli.error("Nothing to undo")
+        undo(latest[-1].parent)
+        return
+    if not opt.modules or (opt.width is not None and opt.width < 1):
+        cli.error("Choose at least one module and use a positive width")
+    names = select(opt.modules)
+    print("Selected:", *names, flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = stage(Path(tmp), names, opt)
+        records = {}
+        for p in sorted(tree.rglob("*")):
+            if not p.is_symlink() and p.is_dir():
+                continue
+            rel = p.relative_to(tree)
+            old, new = signature(target(rel)), signature(p)
+            if old != new:
+                records[str(rel)] = (old, new)
+        print(len(records), "changed files")
+        for name, (old, _) in records.items():
+            if old or opt.action == "plan":
+                print("replace" if old else "add", name)
+        if not records or opt.action == "plan":
+            return
+        folder = STATE / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        folder.mkdir(parents=True, mode=0o700)
+        for name, (old, _) in records.items():
+            if old:
+                replace(target(Path(name)), folder / "files" / name)
+        (folder / "changes.json").write_text(json.dumps(records, indent=2))
+        try:
+            for name in records:
+                replace(tree / name, target(Path(name)))
+        except BaseException:
+            undo(folder)
+            raise
+        print("Backup:", folder)
+        print("Log out and back in to load desktop changes.")
+
+
+if __name__ == "__main__":
+    main()

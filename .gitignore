@@ -1,0 +1,6 @@
+.test/
+__pycache__/
+*.log
+*.so
+*.o
+.DS_Store

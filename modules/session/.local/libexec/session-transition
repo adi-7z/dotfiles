@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Keep the Mocha cover underneath Swaylock. Closing the pipe starts the reverse fade.
+set -o pipefail
+fade="$HOME/.local/libexec/power-fade"
+case "${1-}" in
+    lock)
+        locker=/usr/bin/swaylock
+        local_lock="$HOME/.local/libexec/swaylock-pills"
+        # Use the system package automatically after an Arch package upgrade.
+        if [[ -f /var/lib/pacman/local/swaylock-1.8.6-1/desc && -x "$local_lock" ]]; then
+            locker="$local_lock"
+        fi
+        if [[ ! -x "$fade" ]]; then exec /usr/bin/swaylock; fi
+        # The cover consumes pointer and keyboard input while it is shown.
+        # Lock even if the renderer never signals that it finished.
+        coproc COVER { exec "$fade" --lock-pair; }
+        input=${COVER[1]-}
+        output=${COVER[0]-}
+        if [[ -n "$output" ]]; then
+            IFS= read -r -t 0.40 -u "$output" state || :
+        fi
+        SWAYLOCK_PAIRED_FADE=1 "$locker"
+        result=$?
+        if ((result!=0)) && [[ "$locker" == "$local_lock" ]]; then
+            /usr/bin/swaylock
+            result=$?
+        fi
+        if [[ -n "$input" ]]; then exec {input}>&-; fi
+        if ((result!=0)); then notify-send -u critical 'Lock screen' 'Swaylock failed to lock the screen.'; fi
+        exit "$result" ;;
+    logout)
+        choice=$(printf '%s\n' 'Cancel' 'Log out' | fuzzel --dmenu --lines=2 --prompt='End session? ' --no-run-if-empty) || exit 0
+        [[ "$choice" == 'Log out' ]] || exit 0
+        timeout 2 "$HOME/.local/libexec/niri-session-state" save
+        "$fade" --logout || exec niri msg action quit ;;
+    monitors)
+        "$fade" --monitors || exec niri msg action power-off-monitors ;;
+    *) exit 2 ;;
+esac

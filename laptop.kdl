@@ -1,0 +1,10 @@
+output "eDP-1" {
+
+    mode "1920x1200"
+
+    scale 1.25
+
+    transform "normal"
+
+    position x=1280 y=0
+}

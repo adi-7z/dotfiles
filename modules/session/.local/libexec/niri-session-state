@@ -1,0 +1,364 @@
+#!/usr/bin/python
+"""Save a Niri layout, never window titles, shell commands or browser URLs."""
+import fcntl, json, os, re, socket, subprocess, sys, time
+from collections import defaultdict
+from pathlib import Path
+from gi.repository import Gio, GLib
+
+STATE = Path.home()/'.local/state/niri-session'
+FILE = STATE/'layout.json'
+# Only launch known GUI programs. Never interpret app IDs or snapshot data as commands.
+APPS = {
+    'brave-origin': 'brave-origin --restore-last-session', 'firefox':'firefox',
+    'chatgpt':'chatgpt', 'ytm-rs':'ytm-rs', 'zapfast':'zapfast',
+    'org.gnome.nautilus':'nautilus --new-window', 'nemo':'nemo --new-window',
+    'org.gnome.papers':'papers', 'org.pwmt.zathura':'zathura',
+    'code':'code', 'sublime_text':'subl', 'kitty':'kitty', 'alacritty':'alacritty',
+    'org.telegram.desktop':'telegram-desktop', 'qbittorrent':'qbittorrent',
+    'org.kde.haruna':'haruna', 'vlc':'vlc', 'mpv':'mpv --idle=yes --force-window=yes',
+    'io.github.diegopvlk.cine':'cine', 'qview':'qview', 'localsend':'localsend',
+    'com.github.pintaproject.pinta':'pinta','org.upscayl.upscayl':'upscayl',
+    'org.gnome.fileroller':'file-roller','yt-dlp-gui':'yt-dlp-gui',
+    'org.gnome.diskutility':'gnome-disks','blueman-manager':'blueman-manager',
+    'qt5ct':'qt5ct','qt6ct':'qt6ct','nwg-look':'nwg-look','kvantummanager':'kvantummanager',
+    'nm-connection-editor':'nm-connection-editor',
+    'io.github.knightinfected.pipewirecontrolcenter':'pipewire-control-center',
+    **{'libreoffice-'+kind:'libreoffice --'+kind for kind in ('writer','calc','impress','draw','math','base')},
+}
+ALIASES = {'com.microsoft.vscode':'code','code-oss':'code','com.openai.chatgpt':'chatgpt',
+    'nautilus':'org.gnome.nautilus','papers':'org.gnome.papers','zathura':'org.pwmt.zathura',
+    'org.mozilla.firefox':'firefox','brave-browser-origin':'brave-origin',
+    'org.qbittorrent.qbittorrent':'qbittorrent','telegram-desktop':'org.telegram.desktop',
+    'haruna':'org.kde.haruna','com.interversehq.qview':'qview','localsend_app':'localsend',
+    'org.localsend.localsend_app':'localsend','org.blueman.manager':'blueman-manager',
+    'sublime-text':'sublime_text','cine':'io.github.diegopvlk.cine','pinta':'com.github.pintaproject.pinta'}
+EXCLUDE=re.compile(r'^(picture[- ]?in[- ]?picture|pip|mini[- ]player|video pop[- ]out|open file|save as|choose a file|authentication required|print|preferences|properties)$|\b(incognito|private browsing|private window)\b',re.I)
+
+def app(w):
+    key=(w.get('app_id') or '').lower()
+    key=ALIASES.get(key,key)
+    return key if key in APPS and not EXCLUDE.search(w.get('title') or '') else None
+
+def ipc(request):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(1.5)
+        sock.connect(os.environ['NIRI_SOCKET'])
+        sock.sendall((json.dumps(request)+'\n').encode())
+        with sock.makefile('rb') as stream:
+            return json.loads(stream.readline())['Ok'][request]
+
+def act(*args):
+    return subprocess.run(['/usr/bin/niri','msg','action',*map(str,args)],timeout=2,
+                          stdout=subprocess.DEVNULL).returncode==0
+
+def document(w):
+    # Only local PDFs still held by the viewer, never a guessed recent document.
+    try:
+        files=set()
+        for fd in Path('/proc',str(w['pid']),'fd').iterdir():
+            try: path=fd.readlink()
+            except OSError: continue
+            if path.is_absolute() and path.suffix.lower()=='.pdf' and path.is_file():
+                files.add(str(path))
+        if len(files)==1: return files.pop()
+    except (OSError,KeyError): pass
+
+def folders():
+    try:
+        bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+        result=bus.call_sync('org.freedesktop.FileManager1','/org/freedesktop/FileManager1',
+            'org.freedesktop.DBus.Properties','Get',GLib.Variant('(ss)',('org.freedesktop.FileManager1','OpenWindowsWithLocations')),
+            None,Gio.DBusCallFlags.NO_AUTO_START,300,None).unpack()[0]
+        return [Gio.File.new_for_uri(v[0]).get_path() for k,v in sorted(result.items()) if v and v[0].startswith('file:///')]
+    except GLib.Error: return []
+
+def snapshot():
+    spaces={s['id']:s for s in ipc('Workspaces')}
+    wins=sorted(ipc('Windows'),key=lambda w:w['id'])
+    paths=iter(folders() if any(app(w)=='org.gnome.nautilus' for w in wins) else [])
+    def place(s): return s['name'] or s['idx']
+    state={'active':next((place(s) for s in spaces.values() if s['is_focused']),1),'windows':[]}
+    for w in wins:
+        key=app(w)
+        ws=spaces.get(w['workspace_id'])
+        if not key or not ws: continue
+        layout=w['layout']
+        item=dict(app=key,space=place(ws),order=layout['pos_in_scrolling_layout'],
+                  size=layout['window_size'],float=w['is_floating'],active=ws['active_window_id']==w['id'])
+        if item['float']: item['xy']=layout['tile_pos_in_workspace_view']
+        if key in ('org.gnome.papers','org.pwmt.zathura'): item['path']=document(w)
+        if key=='org.gnome.nautilus': item['path']=next(paths,None)
+        state['windows'].append(item)
+    return state
+
+def save():
+    with (STATE/'write.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        data=(json.dumps(snapshot(),indent=2)+'\n').encode()
+        if FILE.exists() and FILE.read_bytes()==data: return
+        temp=STATE/'layout.tmp'
+        with temp.open('wb') as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        temp.replace(FILE)
+
+# Separate records for tiled, floating and special-purpose windows. The boot
+# snapshot always takes priority over these ordinary reopen defaults.
+PIP=re.compile(r'(?i)picture[- ]?in[- ]?picture|^pip(?: video)?$|^mini[- ]player$|^video pop[- ]out$')
+DIALOG=re.compile(r'(?i)^(open(?: file)?|save(?: as)?|choose a file|print|preferences|settings|properties|authentication required|options|add new torrent|open media|adjustments and effects|media information)(?: [—-] .*)?$')
+
+def size_key(w):
+    key=(w.get('app_id') or '').strip().lower()
+    if not key: return None
+    title=w.get('title') or ''
+    dialog=DIALOG.match(title)
+    role='pip' if PIP.search(title) else dialog[1].lower() if dialog else 'main'
+    return ('float/' if w['is_floating'] else 'tile/')+role+'/'+ALIASES.get(key,key)
+
+class WindowSizes:
+    def __init__(self):
+        self.path=STATE/'sizes.json'
+        self.windows={}
+        self.sizes={}
+        self.last={}
+        self.new=set()
+        self.initial=True
+        try:
+            values=json.loads(self.path.read_text())
+            if isinstance(values,dict):
+                self.sizes={k:v for k,v in values.items() if self.valid(v)}
+        except (OSError,ValueError): pass
+        self.displays=set()
+        self.outputs()
+
+    @staticmethod
+    def valid(size):
+        return isinstance(size,list) and len(size)==2 and all(type(v)==int and 1<=v<=65535 for v in size)
+
+    def outputs(self):
+        try:
+            self.displays={(o['logical']['width'],o['logical']['height'])
+                for o in ipc('Outputs').values() if o.get('logical')}
+        except (OSError,KeyError,ValueError): pass
+
+    def remember(self,w):
+        wid=w['id']
+        key=size_key(w)
+        size=w['layout']['window_size']
+        if key and self.valid(size) and tuple(size) not in self.displays:
+            self.last[wid]=(key,size)
+
+    def close(self,wid):
+        self.windows.pop(wid,None)
+        self.new.discard(wid)
+        record=self.last.pop(wid,None)
+        if not record: return
+        key,size=record
+        if self.sizes.get(key)==size: return
+        self.sizes[key]=size
+        try:
+            tmp=self.path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(self.sizes,sort_keys=True,indent=2)+'\n')
+            tmp.replace(self.path)
+        except OSError as e: print('Niri size save:',e,file=sys.stderr)
+
+    def resize(self,wid):
+        self.new.discard(wid)
+        w=self.windows.get(wid)
+        if not w: return False
+        target=self.sizes.get(size_key(w))
+        current=w['layout']['window_size']
+        if not target or tuple(current) in self.displays: return False
+        # A lone tiled window fills its column vertically. Avoid imposing a
+        # fixed height that would interfere with later stacking.
+        pos=w['layout'].get('pos_in_scrolling_layout')
+        stacked=pos and any(o['id']!=wid and o['workspace_id']==w['workspace_id']
+            and (o['layout'].get('pos_in_scrolling_layout') or [None])[0]==pos[0]
+            for o in self.windows.values())
+        for i,axis in enumerate(('Width','Height')):
+            if i and not (w['is_floating'] or stacked): continue
+            if current[i]==target[i]: continue
+            msg={'Action':{'SetWindow'+axis:{'id':wid,'change':{'SetFixed':target[i]}}}}
+            try:
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(.25)
+                    sock.connect(os.environ['NIRI_SOCKET'])
+                    sock.sendall((json.dumps(msg)+'\n').encode())
+                    reply=json.loads(sock.makefile('rb').readline())
+                    if 'Err' in reply: print('Niri size:',reply['Err'],file=sys.stderr)
+            except (OSError,ValueError) as e: print('Niri size restore:',e,file=sys.stderr)
+        return False
+
+    def opened(self,w):
+        wid=w['id']
+        prev=self.windows.get(wid)
+        self.windows[wid]=w
+        self.remember(w)
+        if not self.initial and (not prev or not size_key(prev)) and size_key(w) and wid not in self.new:
+            self.new.add(wid)
+            GLib.timeout_add(55,self.resize,wid)
+
+    def event(self,event):
+        if 'WindowsChanged' in event:
+            windows=event['WindowsChanged']['windows']
+            for wid in set(self.windows)-{w['id'] for w in windows}: self.close(wid)
+            for w in windows: self.opened(w)
+            self.initial=False
+        elif 'WindowOpenedOrChanged' in event:
+            self.opened(event['WindowOpenedOrChanged']['window'])
+        elif 'WindowLayoutsChanged' in event:
+            for wid,layout in event['WindowLayoutsChanged']['changes']:
+                if wid in self.windows:
+                    w=self.windows[wid]
+                    w['layout']=layout
+                    self.remember(w)
+        elif 'WindowClosed' in event:
+            self.close(event['WindowClosed']['id'])
+        elif 'ConfigLoaded' in event:
+            self.outputs()
+
+
+def watch():
+    lock=(STATE/'watch.lock').open('a')
+    try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: return
+    loop=GLib.MainLoop()
+    pending=0
+    stopping=False
+    sizes=WindowSizes()
+    def flush():
+        nonlocal pending
+        pending=0
+        try: save()
+        except (OSError,KeyError,ValueError) as e: print('Niri session:',e,file=sys.stderr)
+        return False
+    def shutdown(bus,sender,path,interface,name,args):
+        nonlocal stopping,pending
+        stopping=args.unpack()[0]
+        if pending: GLib.source_remove(pending); pending=0
+        flush()
+    bus=Gio.bus_get_sync(Gio.BusType.SYSTEM,None)
+    bus.signal_subscribe('org.freedesktop.login1','org.freedesktop.login1.Manager','PrepareForShutdown',
+        '/org/freedesktop/login1',None,Gio.DBusSignalFlags.NONE,shutdown)
+    stream=socket.socket(socket.AF_UNIX)
+    stream.connect(os.environ['NIRI_SOCKET'])
+    stream.sendall(b'"EventStream"\n')
+    buf=b''
+    def read(fd,cond):
+        nonlocal buf,pending
+        try: chunk=stream.recv(65536)
+        except OSError: chunk=b''
+        if not chunk:
+            loop.quit()
+            return False
+        *events,buf=(buf+chunk).split(b'\n')
+        if not stopping:
+            for line in events:
+                if not line.startswith((b'{"Window',b'{"ConfigLoaded')): continue
+                try: sizes.event(json.loads(line))
+                except (KeyError,TypeError,ValueError) as e: print('Niri sizes:',e,file=sys.stderr)
+        if not stopping and any(e.startswith((b'{"Window',b'{"Workspace')) for e in events):
+            if pending: GLib.source_remove(pending)
+            pending=GLib.timeout_add(700,flush)
+        return True
+    GLib.io_add_watch(stream.fileno(),GLib.PRIORITY_DEFAULT,GLib.IO_IN|GLib.IO_HUP|GLib.IO_ERR,read)
+    loop.run()
+
+def launch(item):
+    key=item['app']
+    cmd=APPS[key].split()
+    path=item.get('path')
+    if path and os.path.isabs(path):
+        if key=='org.gnome.nautilus' and os.path.isdir(path): cmd.append(path)
+        if key in ('org.gnome.papers','org.pwmt.zathura') and path.lower().endswith('.pdf') and os.path.isfile(path):
+            cmd.append(path)
+    act('spawn','--',*cmd)
+
+def workspace(item):
+    s=item['space']
+    return (0,['Productivity','Study','Media'].index(s)) if s in ('Productivity','Study','Media') else (1,int(s) if isinstance(s,int) else 100)
+
+def arrange(pairs,active):
+    # Build dynamic pages from the top down, so each next empty page exists.
+    groups=defaultdict(list)
+    for item,w in sorted(pairs,key=lambda pair:workspace(pair[0])):
+        groups[item['space']].append((item,w))
+    for space,group in groups.items():
+        columns=defaultdict(list)
+        for item,w in group:
+            wid=w['id']
+            ws=next((s for s in ipc('Workspaces') if s['id']==w['workspace_id']),None)
+            if not ws or (ws['name'] or ws['idx'])!=space:
+                act('move-window-to-workspace','--window-id',wid,'--focus','false',space)
+            if w['is_floating']!=item['float']:
+                act('move-window-to-floating' if item['float'] else 'move-window-to-tiling','--id',wid)
+            if item['float']:
+                for axis,val in zip(('width','height'),item['size']):
+                    act('set-window-'+axis,'--id',wid,val)
+                if item.get('xy'):
+                    x,y=item['xy']
+                    act('move-floating-window','--id',wid,'-x',max(0,round(x)),'-y',max(0,round(y)))
+            elif item.get('order'): columns[item['order'][0]].append((item,wid))
+        for index,col in enumerate(sorted(columns),1):
+            rows=sorted(columns[col],key=lambda pair:pair[0]['order'][1])
+            first=rows[0][1]
+            for item,wid in rows:
+                if not act('focus-window','--id',wid): continue
+                act('move-column-to-index',index+(wid!=first))
+                if wid!=first and act('focus-window','--id',first): act('consume-window-into-column')
+            act('set-window-width','--id',first,rows[0][0]['size'][0])
+            if len(rows)>1:
+                for item,wid in rows[:-1]: act('set-window-height','--id',wid,item['size'][1])
+        for item,w in group:
+            if item['active']: act('focus-window','--id',w['id'])
+    act('focus-workspace',active)
+
+def restore():
+    if not FILE.exists(): return
+    state=json.loads(FILE.read_text())
+    wanted=defaultdict(list)
+    for item in state['windows']:
+        if item['app'] in APPS: wanted[item['app']].append(item)
+    if not wanted:
+        act('focus-workspace',state['active'])
+        return
+    def current():
+        found=defaultdict(list)
+        for w in sorted(ipc('Windows'),key=lambda w:w['id']):
+            key=app(w)
+            if key in wanted: found[key].append(w)
+        return found
+    found=current()
+    for key,items in wanted.items():
+        if not found[key]: launch(items[0])
+    start=time.monotonic()
+    previous=None
+    extra=False
+    while True:
+        found=current()
+        now=time.monotonic()
+        sig=[(w['id'],w['layout']['window_size']) for wins in found.values() for w in wins]
+        if sig!=previous: previous=sig; stable=now
+        if all(len(found[k])>=len(v) for k,v in wanted.items()) and now-stable>.38: break
+        if not extra and now-start>2 and now-stable>.4:
+            extra=True
+            for key,items in wanted.items():
+                if key in ('kitty','alacritty','org.gnome.nautilus','org.gnome.papers','org.pwmt.zathura','nemo','mpv','qview'):
+                    for item in items[max(1,len(found[key])):]: launch(item)
+        if now-start>12: break
+        time.sleep(.1)
+    pairs=[pair for k,v in wanted.items() for pair in zip(v,found[k])]
+    arrange(pairs,state['active'])
+    # Allow client resize acknowledgements and Niri/Waybar animations to settle.
+    previous=None
+    end=time.monotonic()+2
+    while time.monotonic()<end:
+        sig=[(w['id'],w['workspace_id'],w['layout']) for w in sorted(ipc('Windows'),key=lambda w:w['id'])]
+        if sig!=previous: previous=sig; stable=time.monotonic()
+        elif time.monotonic()-stable>.45: break
+        time.sleep(.09)
+
+if __name__=='__main__':
+    STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
+    {'watch':watch,'save':save,'restore':restore}[sys.argv[1]]()

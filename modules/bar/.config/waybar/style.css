@@ -1,0 +1,497 @@
+@import "mocha.css";
+@import "controls.css";
+@import "battery-pill.css";
+
+* {
+    border: none;
+    border-radius: 0;
+    font-family: "JetBrainsMonoNL Nerd Font Propo", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+
+window#waybar {
+    background: transparent;
+    color: @text;
+}
+
+.modules-left, .modules-center, .modules-right, #music-row, #tray-panel {
+    background: alpha(@base, 0.65);
+    color: @text;
+    border-radius: 14px;
+}
+#music-row, #tray-panel { border: 1px solid @surface1; }
+.modules-left, .modules-center, .modules-right {
+    box-shadow: inset 0 0 0 1px @surface1;
+    padding: 0 1px;
+    min-height: 28px;
+}
+
+
+#clock, #battery:not(.plugged):not(.charging) {
+    font-family: "SF Pro Display", "JetBrainsMonoNL Nerd Font Propo", sans-serif;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+    min-height: 22px;
+}
+#clock { min-width: 178px; font-size: 16px; }
+
+window.wb-menu, window.popup.background, window.wb-menu decoration,
+window.popup.csd decoration, tooltip.csd decoration, tooltip decoration {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+tooltip, tooltip.background, tooltip.background.csd {
+    background: #242436;
+    border: 1px solid @surface1;
+    color: @text;
+    border-radius: 7px;
+    padding: 0;
+    box-shadow: none;
+}
+tooltip.wb-tip.wb-glass { background: rgba(36,36,54,0.90); }
+tooltip > box { margin: 0; padding: 3px 7px; min-height: 0; }
+tooltip label {
+    font-family: "SF Pro Text", "JetBrainsMonoNL Nerd Font Propo", sans-serif;
+    font-weight: 500;
+    font-size: 12px;
+    padding: 0;
+}
+
+#workspaces button,
+#clock,
+#custom-power,
+#network,
+#power-profiles-daemon,
+#custom-bluetooth {
+    background: @surface0;
+    color: @text;
+    margin: 3px 2px;
+    padding: 0 12px;
+    border-radius: 11px;
+}
+
+@keyframes fade-battery-percent {
+    from { color: alpha(@base, 0.15); }
+    to { color: @base; }
+}
+
+@keyframes fade-battery-plug {
+    from { color: alpha(@base, 0.15); }
+    to { color: @base; }
+}
+
+#battery {
+    animation: fade-battery-percent 200ms ease-out;
+    margin: 3px 2px;
+    padding: 0;
+    border-radius: 11px;
+    font-size: 13px;
+}
+
+#battery.charging,
+#battery.plugged {
+    animation-name: fade-battery-plug;
+    font-size: 15px;
+}
+
+#custom-bluetooth,
+#network,
+#power-profiles-daemon {
+    font-size: 15px;
+}
+
+#network.disconnected,
+#network.disabled,
+#custom-bluetooth.off,
+#custom-bluetooth.disabled,
+#custom-bluetooth.no-controller {
+    font-size: 14px;
+    color: @overlay2;
+}
+
+#custom-bluetooth.on {
+    color: @control_bton;
+}
+
+#custom-bluetooth.connected {
+    color: @control_blue;
+}
+
+#custom-bluetooth.meter {
+    color: @base;
+    background-color: @overlay1;
+    background-image: linear-gradient(to right, @control_blue, @control_blue);
+    background-repeat: no-repeat;
+    background-position: left center;
+    text-shadow: none;
+}
+
+@define-color network-traffic alpha(@control_mauve, 0.30);
+
+#network {
+    background-image: linear-gradient(@network-traffic, @network-traffic);
+    background-size: 0% 100%;
+    background-position: left center;
+    background-repeat: no-repeat;
+    transition: background-size 250ms ease-out;
+}
+
+#network.wifi {
+    color: @control_wifi;
+}
+
+#custom-bluetooth,
+#network.wifi,
+#network.disconnected,
+#network.disabled,
+#power-profiles-daemon {
+    min-width: 40px;
+    padding: 0;
+}
+
+@keyframes fade-performance {
+    from { color: alpha(@control_peach, 0.15); }
+    to { color: @control_peach; }
+}
+
+#power-profiles-daemon.performance {
+    font-size: 12px;
+    color: @control_peach;
+    animation: fade-performance 200ms ease-out;
+}
+
+@keyframes fade-balanced {
+    from { color: alpha(@control_yellow, 0.15); }
+    to { color: @control_yellow; }
+}
+
+#power-profiles-daemon.balanced {
+    color: @control_yellow;
+    animation: fade-balanced 200ms ease-out;
+}
+
+@keyframes fade-power-saver {
+    from { color: alpha(@control_green, 0.15); }
+    to { color: @control_green; }
+}
+
+#power-profiles-daemon.power-saver {
+    color: @control_green;
+    animation: fade-power-saver 200ms ease-out;
+}
+
+#workspaces button {
+    padding: 0 3px;
+    box-shadow: none;
+    text-shadow: none;
+    transition: background-image 220ms ease-out, background-color 240ms cubic-bezier(0.25, 0.1, 0.25, 1),
+                color 240ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* Workspace pages. The taskbar has a separate workspace module. */
+#workspaces.pages { margin: 0 2px; }
+#workspaces.pages button {
+    min-width: 0;
+    margin: 3px 0;
+    padding: 0;
+    background: radial-gradient(circle, @overlay1 0px, @overlay1 1.45px, transparent 2px);
+    color: transparent;
+    transition: background-color 180ms ease, color 150ms ease;
+}
+#workspaces.pages button label {
+    font-family: "JetBrainsMonoNL Nerd Font Propo";
+    font-size: 13px;
+    min-width: 22px;
+}
+#workspaces.pages button:hover {
+    background-color: alpha(@surface2, 0.55);
+}
+#workspaces.pages button.urgent {
+    background-image: radial-gradient(circle, @red 0px, @red 1.6px, transparent 2.2px);
+}
+#workspaces.pages button.active {
+    padding: 0;
+    background: #63779f;
+    color: @base;
+}
+
+#pulseaudio-slider,
+#backlight-slider {
+    margin: 3px 2px;
+    padding: 0;
+}
+
+#pulseaudio-slider trough,
+#backlight-slider trough,
+#pulseaudio-slider highlight,
+#backlight-slider highlight {
+    border-radius: 11px;
+    box-shadow: none;
+    background-size: 15px 15px;
+    background-position: 12.5px center;
+    background-repeat: no-repeat;
+}
+
+#pulseaudio-slider trough,
+#backlight-slider trough {
+    min-width: 40px;
+    min-height: 22px;
+    color: @text;
+    background-color: @surface0;
+}
+
+#pulseaudio-slider highlight,
+#backlight-slider highlight {
+    min-width: 0;
+    color: @base;
+    border-radius: 0;
+    background-color: transparent;
+    /* Reveal a track-sized pill through the highlight's rectangular allocation. */
+    background-size: 15px 15px, 40px 100%;
+    background-position: 12.5px center, left center;
+    background-repeat: no-repeat, no-repeat;
+}
+
+#pulseaudio-slider trough {
+    color: @control_volume;
+}
+
+#backlight-slider trough {
+    background-size: 14px 14px;
+    background-position: 13px center;
+    color: @control_brightness;
+    background-image: url("light-nerd-track.svg");
+}
+
+#backlight-slider highlight {
+    background-size: 14px 14px, 40px 100%;
+    background-position: 13px center, left center;
+    background-image: url("light-nerd-fill.svg"), url("brightness-fill.svg");
+}
+
+#pulseaudio-slider trough,
+#pulseaudio-slider highlight {
+    transition: background-image 220ms ease-in-out;
+}
+
+#pulseaudio-slider:not(.mic) trough {
+    background-size: 20px 16px;
+    background-position: 10px center;
+}
+
+#pulseaudio-slider:not(.mic) highlight {
+    background-size: 20px 16px, 40px 100%;
+    background-position: 10px center, left center;
+}
+
+#pulseaudio-slider trough {
+    background-image: url("volume-nerd-track.svg");
+}
+
+#pulseaudio-slider highlight {
+    background-image: url("volume-nerd-fill.svg"), url("volume-fill.svg");
+}
+
+#pulseaudio-slider.zero trough,
+#pulseaudio-slider.muted trough {
+    background-image: url("speaker-muted-track.svg");
+}
+
+#pulseaudio-slider.muted highlight {
+    background-image: none;
+}
+
+#pulseaudio-slider.mic trough {
+    background-image: url("mic-track-icon.svg");
+}
+
+#pulseaudio-slider.mic highlight {
+    background-image: url("mic-fill-icon.svg"), url("microphone-fill.svg");
+}
+
+#pulseaudio-slider.mic.zero trough,
+#pulseaudio-slider.mic.muted trough {
+    background-size: 17px 17px;
+    background-position: 11.5px center;
+    background-image: url("mic-muted-icon.svg");
+}
+
+#pulseaudio-slider.mic.muted highlight {
+    background-image: none;
+}
+
+#pulseaudio-slider slider,
+#backlight-slider slider {
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    opacity: 0;
+    box-shadow: none;
+}
+
+#workspaces.apps { margin-left: 0; }
+#workspaces.apps button.niri-workspace { min-width: 0; }
+#workspaces.apps button.niri-taskbar-btn:first-child { margin-left: 9px; }
+#workspaces.apps button.niri-taskbar-btn:last-child { margin-right: 2px; }
+
+#workspaces.apps button.niri-workspace {
+    background: transparent;
+    margin: 0;
+    padding: 0;
+}
+
+#workspaces.apps button label {
+    min-width: 0;
+}
+
+@define-color taskbar-focus #63779f;
+
+#workspaces.apps button.niri-taskbar-btn image {
+    color: @surface1;
+    transition: color 140ms ease-in-out;
+}
+#workspaces.apps button.niri-taskbar-btn.focused image { color: @taskbar-focus; }
+
+#workspaces.apps button.niri-taskbar-btn label {
+    border-radius: 11px;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow 140ms ease-in-out;
+}
+
+#workspaces.apps button.niri-taskbar-btn.focused label {
+    box-shadow: inset 0 0 0 1px @taskbar-focus;
+}
+
+#workspaces.apps button.niri-taskbar-btn {
+    margin: 3px;
+    padding: 0;
+    min-width: 22px;
+    min-height: 22px;
+    background: transparent;
+}
+
+#backlight-slider:disabled trough {
+    color: @overlay2;
+    background-size: 14px 14px;
+    background-position: 13px center;
+}
+
+#backlight-slider:disabled highlight {
+    color: @overlay2;
+    background-size: 14px 14px, 40px 100%;
+    background-position: 13px center, left center;
+}
+
+
+#custom-power {
+    min-width: 40px;
+    padding: 0;
+    font-size: 15px;
+    color: @control_maroon;
+}
+
+#power-profiles-daemon {
+    background-image: linear-gradient(to right, @control_surface2, @control_surface2);
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size: 0% 100%;
+}
+
+#music-row { padding: 0 2px; }
+#music-title { background: transparent; color: @text; padding: 0 6px; }
+#music-title label {
+    font-family: "SF Pro Display", sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    margin: 0;
+    padding: 0;
+}
+#music-row button.transport {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    margin: 0 1px;
+    background: @surface0;
+    color: @text;
+    border-radius: 11px;
+}
+#music-row button.transport:last-child { margin-right: 0; }
+#music-row button.transport:hover { background: @surface1; }
+#music-row button.transport:disabled { color: @overlay0; }
+
+window#waybar-music { background: transparent; border: none; }
+#stack-lip {
+    min-height: 4px;
+    margin: 0 10px;
+    border-radius: 12px 12px 0 0 / 4px 4px 0 0;
+    background: @mantle;
+    border-top: 1px solid @surface0;
+}
+#music-title, #music-title:hover, #music-title:active, #music-title:focus {
+    background: transparent;
+    box-shadow: none;
+    outline-style: none;
+}
+
+#music-row.title-hover { background-color: alpha(mix(@base, @surface0, 0.28), 0.70); }
+
+window#waybar-tray, #tray-panel > viewport, #tray-panel #tray {
+    background: transparent;
+}
+
+/* Native slider thumbs still control the devices. The frame clock paints the fill. */
+#pulseaudio-slider.smooth trough highlight,
+#backlight-slider.smooth trough highlight {
+    background-image: none;
+    background-color: transparent;
+    transition: none;
+}
+#battery, #custom-bluetooth, #power-profiles-daemon, #network {
+    transition: background-size 320ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+#app-overflow, #app-overflow > viewport, #app-overflow undershoot {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+/* GTK status-notifier context menus. */
+menu, .csd menu, window.wb-menu menu {
+    margin: 0;
+    box-shadow: none;
+    background: #242436;
+    color: @text;
+    border: 1px solid @surface1;
+    border-radius: 10px;
+    padding: 4px;
+}
+window.wb-menu.wb-glass menu { background: rgba(36,36,54,0.91); }
+menu menuitem {
+    color: @text;
+    background: transparent;
+    border-radius: 7px;
+    padding: 3px 8px;
+    min-height: 17px;
+}
+menu menuitem label, menu menuitem accelerator {
+    font-family: "SF Pro Text", "JetBrainsMonoNL Nerd Font Propo", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: inherit;
+}
+menu menuitem:hover { background-color: #40445c; color: #f5f5ff; }
+menu menuitem:disabled { color: @overlay1; }
+menu separator { min-height: 1px; background: @surface1; margin: 2px 6px; }
+
+.modules-center { transition: background-color 200ms ease; }
+.modules-center.expanded { background-color: alpha(@base,0.96); }
+
+window#month-dismiss, window#month-dismiss decoration { background: transparent; box-shadow: none; border: none; }
+#clock { padding: 0 8px; }

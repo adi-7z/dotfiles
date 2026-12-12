@@ -1,0 +1,5 @@
+src/side/** linguist-vendored
+src/fuzzel/** linguist-vendored
+src/lock/** linguist-vendored
+modules/gtk/.themes/** linguist-vendored
+modules/qt/.config/Kvantum/** linguist-vendored

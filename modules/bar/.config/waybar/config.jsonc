@@ -1,0 +1,125 @@
+{
+    "layer": "top",
+    "position": "bottom",
+    "margin-bottom": 12,
+    "width": 1235,
+    "fixed-center": false,
+    "reload_style_on_change": true,
+
+    "modules-left": ["cffi/music", "niri/workspaces#pages", "niri/workspaces#apps"],
+    "modules-center": ["clock"],
+    "modules-right": ["cffi/icon-fade","pulseaudio/slider#mic","pulseaudio/slider","custom/bluetooth","network","cffi/panel","battery","power-profiles-daemon","custom/power","tray"],
+
+    "tray": {"icon-size": 18, "icons": {
+        "qBittorrent": "qbittorrent",
+        "TelegramDesktop": "telegram",
+        "discord": "discord",
+        "spotify": "spotify"
+    }, "spacing": 0, "show-passive-items": true, "ignore-list": ["nm-applet", "blueman"]},
+    "niri/workspaces#pages": {
+        "format": "{icon}",
+        "format-icons": {
+            "Productivity": "",
+            "Study": "",
+            "Media": "",
+            "default": ""
+        }
+    },
+    "niri/workspaces#apps": {
+        "current-only": true,
+        "disable-click": true,
+        "format": "",
+        "workspace-taskbar": {
+            "enable": true,
+            "icon-size": 48
+        }
+    },
+    "cffi/music": {
+        "module_path": "@HOME@/.config/waybar/icon-fade/music-lock-events.so"
+    },
+    "cffi/icon-fade": {
+        "module_path": "@HOME@/.config/waybar/icon-fade/taskbar-local.so"
+    },
+    "battery": {
+        "interval": 15,
+        "full-at-plugged": true,
+        "format": "{capacity}%",
+        "format-charging": "󰚥",
+        "format-plugged": "󰚥",
+        "states": {
+            "charge-0": 0, "charge-1": 1, "charge-2": 2, "charge-3": 3, "charge-4": 4,
+            "charge-5": 5, "charge-6": 6, "charge-7": 7, "charge-8": 8, "charge-9": 9,
+            "charge-10": 10, "charge-11": 11, "charge-12": 12, "charge-13": 13, "charge-14": 14,
+            "charge-15": 15, "charge-16": 16, "charge-17": 17, "charge-18": 18, "charge-19": 19,
+            "charge-20": 20, "charge-21": 21, "charge-22": 22, "charge-23": 23, "charge-24": 24,
+            "charge-25": 25, "charge-26": 26, "charge-27": 27, "charge-28": 28, "charge-29": 29,
+            "charge-30": 30, "charge-31": 31, "charge-32": 32, "charge-33": 33, "charge-34": 34,
+            "charge-35": 35, "charge-36": 36, "charge-37": 37, "charge-38": 38, "charge-39": 39,
+            "charge-40": 40, "charge-41": 41, "charge-42": 42, "charge-43": 43, "charge-44": 44,
+            "charge-45": 45, "charge-46": 46, "charge-47": 47, "charge-48": 48, "charge-49": 49,
+            "charge-50": 50, "charge-51": 51, "charge-52": 52, "charge-53": 53, "charge-54": 54,
+            "charge-55": 55, "charge-56": 56, "charge-57": 57, "charge-58": 58, "charge-59": 59,
+            "charge-60": 60, "charge-61": 61, "charge-62": 62, "charge-63": 63, "charge-64": 64,
+            "charge-65": 65, "charge-66": 66, "charge-67": 67, "charge-68": 68, "charge-69": 69,
+            "charge-70": 70, "charge-71": 71, "charge-72": 72, "charge-73": 73, "charge-74": 74,
+            "charge-75": 75, "charge-76": 76, "charge-77": 77, "charge-78": 78, "charge-79": 79,
+            "charge-80": 80, "charge-81": 81, "charge-82": 82, "charge-83": 83, "charge-84": 84,
+            "charge-85": 85, "charge-86": 86, "charge-87": 87, "charge-88": 88, "charge-89": 89,
+            "charge-90": 90, "charge-91": 91, "charge-92": 92, "charge-93": 93, "charge-94": 94,
+            "charge-95": 95, "charge-96": 96, "charge-97": 97, "charge-98": 98, "charge-99": 99,
+            "charge-100": 100
+        }
+    },
+    "clock": {
+        "format": "{:%a, %d %b %I:%M %p}",
+        "tooltip": false
+    },
+    "pulseaudio/slider#mic": {
+        "orientation": "horizontal",
+        "target": "source",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
+    },
+    "pulseaudio/slider": {
+        "orientation": "horizontal",
+        "target": "sink",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    },
+    "network": {
+        "interval": 1,
+        "format": "<span font_features=\"wbtr={bandwidthTotalBits:kib}\">󰤮</span>",
+        "format-wifi": "<span font_features=\"wbtr={bandwidthTotalBits:kib}\">{icon}</span>",
+        "format-ethernet": "<span font_features=\"wbtr={bandwidthTotalBits:kib}\">{ifname} </span>",
+        "format-disconnected": "󰤮",
+        "tooltip-format": "{ifname}\n↓ {bandwidthDownBytes:b}\n↑ {bandwidthUpBytes:b}",
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n↓ {bandwidthDownBytes:b}\n↑ {bandwidthUpBytes:b}",
+        "tooltip-format-ethernet": "{ifname} \n↓ {bandwidthDownBytes:b}\n↑ {bandwidthUpBytes:b}",
+        "tooltip-format-disconnected": "disconnected",
+        "max-length": 50,
+        "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
+        "on-click": "if test -x @HOME@/.local/libexec/polished-sidebars/nm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/nm-sidebar --toggle; else exec nm-sidebar --toggle; fi"
+    },
+    "power-profiles-daemon": {
+        "tooltip": false,
+        "format": "{icon}",
+        "format-icons": {
+            "default": "-",
+            "performance": "",
+            "balanced": "󰚀",
+            "power-saver": ""
+            }
+    },
+    "custom/bluetooth": {
+        "exec": "~/.config/waybar/scripts/bluetooth-pill.py",
+        "signal": 8,
+        "exec-on-event": false,
+        "return-type": "json",
+        "on-click": "if test -x @HOME@/.local/libexec/polished-sidebars/bm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/bm-sidebar --toggle; else exec bm-sidebar --toggle; fi"
+    },
+    "custom/power": {
+        "format": "",
+        "tooltip": false
+    },
+    "cffi/panel": {
+        "module_path": "@HOME@/.config/waybar/icon-fade/panel-sf.so"
+    }
+}

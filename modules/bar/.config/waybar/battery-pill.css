@@ -1,0 +1,213 @@
+/* The size and discharge tint follow the same integer as the native label. */
+#battery {
+    min-width: 40px;
+    background-color: @overlay1;
+    background-image: linear-gradient(to right, @control_green, @control_green);
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size: 0% 100%;
+    color: @base;
+    text-shadow: none;
+}
+#battery.charge-0, #custom-bluetooth.charge-0, #power-profiles-daemon.charge-0 { background-size: 0% 100%; }
+#battery.discharging.charge-0 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.00), mix(@control_maroon, @control_yellow, 0.00)); }
+#battery.charge-1, #custom-bluetooth.charge-1, #power-profiles-daemon.charge-1 { background-size: 1% 100%; }
+#battery.discharging.charge-1 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.01), mix(@control_maroon, @control_yellow, 0.01)); }
+#battery.charge-2, #custom-bluetooth.charge-2, #power-profiles-daemon.charge-2 { background-size: 2% 100%; }
+#battery.discharging.charge-2 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.02), mix(@control_maroon, @control_yellow, 0.02)); }
+#battery.charge-3, #custom-bluetooth.charge-3, #power-profiles-daemon.charge-3 { background-size: 3% 100%; }
+#battery.discharging.charge-3 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.03), mix(@control_maroon, @control_yellow, 0.03)); }
+#battery.charge-4, #custom-bluetooth.charge-4, #power-profiles-daemon.charge-4 { background-size: 4% 100%; }
+#battery.discharging.charge-4 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.04), mix(@control_maroon, @control_yellow, 0.04)); }
+#battery.charge-5, #custom-bluetooth.charge-5, #power-profiles-daemon.charge-5 { background-size: 5% 100%; }
+#battery.discharging.charge-5 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.05), mix(@control_maroon, @control_yellow, 0.05)); }
+#battery.charge-6, #custom-bluetooth.charge-6, #power-profiles-daemon.charge-6 { background-size: 6% 100%; }
+#battery.discharging.charge-6 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.06), mix(@control_maroon, @control_yellow, 0.06)); }
+#battery.charge-7, #custom-bluetooth.charge-7, #power-profiles-daemon.charge-7 { background-size: 7% 100%; }
+#battery.discharging.charge-7 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.07), mix(@control_maroon, @control_yellow, 0.07)); }
+#battery.charge-8, #custom-bluetooth.charge-8, #power-profiles-daemon.charge-8 { background-size: 8% 100%; }
+#battery.discharging.charge-8 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.08), mix(@control_maroon, @control_yellow, 0.08)); }
+#battery.charge-9, #custom-bluetooth.charge-9, #power-profiles-daemon.charge-9 { background-size: 9% 100%; }
+#battery.discharging.charge-9 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.09), mix(@control_maroon, @control_yellow, 0.09)); }
+#battery.charge-10, #custom-bluetooth.charge-10, #power-profiles-daemon.charge-10 { background-size: 10% 100%; }
+#battery.discharging.charge-10 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.10), mix(@control_maroon, @control_yellow, 0.10)); }
+#battery.charge-11, #custom-bluetooth.charge-11, #power-profiles-daemon.charge-11 { background-size: 11% 100%; }
+#battery.discharging.charge-11 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.11), mix(@control_maroon, @control_yellow, 0.11)); }
+#battery.charge-12, #custom-bluetooth.charge-12, #power-profiles-daemon.charge-12 { background-size: 12% 100%; }
+#battery.discharging.charge-12 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.12), mix(@control_maroon, @control_yellow, 0.12)); }
+#battery.charge-13, #custom-bluetooth.charge-13, #power-profiles-daemon.charge-13 { background-size: 13% 100%; }
+#battery.discharging.charge-13 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.13), mix(@control_maroon, @control_yellow, 0.13)); }
+#battery.charge-14, #custom-bluetooth.charge-14, #power-profiles-daemon.charge-14 { background-size: 14% 100%; }
+#battery.discharging.charge-14 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.14), mix(@control_maroon, @control_yellow, 0.14)); }
+#battery.charge-15, #custom-bluetooth.charge-15, #power-profiles-daemon.charge-15 { background-size: 15% 100%; }
+#battery.discharging.charge-15 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.15), mix(@control_maroon, @control_yellow, 0.15)); }
+#battery.charge-16, #custom-bluetooth.charge-16, #power-profiles-daemon.charge-16 { background-size: 16% 100%; }
+#battery.discharging.charge-16 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.16), mix(@control_maroon, @control_yellow, 0.16)); }
+#battery.charge-17, #custom-bluetooth.charge-17, #power-profiles-daemon.charge-17 { background-size: 17% 100%; }
+#battery.discharging.charge-17 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.17), mix(@control_maroon, @control_yellow, 0.17)); }
+#battery.charge-18, #custom-bluetooth.charge-18, #power-profiles-daemon.charge-18 { background-size: 18% 100%; }
+#battery.discharging.charge-18 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.18), mix(@control_maroon, @control_yellow, 0.18)); }
+#battery.charge-19, #custom-bluetooth.charge-19, #power-profiles-daemon.charge-19 { background-size: 19% 100%; }
+#battery.discharging.charge-19 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.19), mix(@control_maroon, @control_yellow, 0.19)); }
+#battery.charge-20, #custom-bluetooth.charge-20, #power-profiles-daemon.charge-20 { background-size: 20% 100%; }
+#battery.discharging.charge-20 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.20), mix(@control_maroon, @control_yellow, 0.20)); }
+#battery.charge-21, #custom-bluetooth.charge-21, #power-profiles-daemon.charge-21 { background-size: 21% 100%; }
+#battery.discharging.charge-21 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.21), mix(@control_maroon, @control_yellow, 0.21)); }
+#battery.charge-22, #custom-bluetooth.charge-22, #power-profiles-daemon.charge-22 { background-size: 22% 100%; }
+#battery.discharging.charge-22 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.22), mix(@control_maroon, @control_yellow, 0.22)); }
+#battery.charge-23, #custom-bluetooth.charge-23, #power-profiles-daemon.charge-23 { background-size: 23% 100%; }
+#battery.discharging.charge-23 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.23), mix(@control_maroon, @control_yellow, 0.23)); }
+#battery.charge-24, #custom-bluetooth.charge-24, #power-profiles-daemon.charge-24 { background-size: 24% 100%; }
+#battery.discharging.charge-24 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.24), mix(@control_maroon, @control_yellow, 0.24)); }
+#battery.charge-25, #custom-bluetooth.charge-25, #power-profiles-daemon.charge-25 { background-size: 25% 100%; }
+#battery.discharging.charge-25 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.25), mix(@control_maroon, @control_yellow, 0.25)); }
+#battery.charge-26, #custom-bluetooth.charge-26, #power-profiles-daemon.charge-26 { background-size: 26% 100%; }
+#battery.discharging.charge-26 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.26), mix(@control_maroon, @control_yellow, 0.26)); }
+#battery.charge-27, #custom-bluetooth.charge-27, #power-profiles-daemon.charge-27 { background-size: 27% 100%; }
+#battery.discharging.charge-27 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.27), mix(@control_maroon, @control_yellow, 0.27)); }
+#battery.charge-28, #custom-bluetooth.charge-28, #power-profiles-daemon.charge-28 { background-size: 28% 100%; }
+#battery.discharging.charge-28 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.28), mix(@control_maroon, @control_yellow, 0.28)); }
+#battery.charge-29, #custom-bluetooth.charge-29, #power-profiles-daemon.charge-29 { background-size: 29% 100%; }
+#battery.discharging.charge-29 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.29), mix(@control_maroon, @control_yellow, 0.29)); }
+#battery.charge-30, #custom-bluetooth.charge-30, #power-profiles-daemon.charge-30 { background-size: 30% 100%; }
+#battery.discharging.charge-30 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.30), mix(@control_maroon, @control_yellow, 0.30)); }
+#battery.charge-31, #custom-bluetooth.charge-31, #power-profiles-daemon.charge-31 { background-size: 31% 100%; }
+#battery.discharging.charge-31 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.31), mix(@control_maroon, @control_yellow, 0.31)); }
+#battery.charge-32, #custom-bluetooth.charge-32, #power-profiles-daemon.charge-32 { background-size: 32% 100%; }
+#battery.discharging.charge-32 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.32), mix(@control_maroon, @control_yellow, 0.32)); }
+#battery.charge-33, #custom-bluetooth.charge-33, #power-profiles-daemon.charge-33 { background-size: 33% 100%; }
+#battery.discharging.charge-33 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.33), mix(@control_maroon, @control_yellow, 0.33)); }
+#battery.charge-34, #custom-bluetooth.charge-34, #power-profiles-daemon.charge-34 { background-size: 34% 100%; }
+#battery.discharging.charge-34 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.34), mix(@control_maroon, @control_yellow, 0.34)); }
+#battery.charge-35, #custom-bluetooth.charge-35, #power-profiles-daemon.charge-35 { background-size: 35% 100%; }
+#battery.discharging.charge-35 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.35), mix(@control_maroon, @control_yellow, 0.35)); }
+#battery.charge-36, #custom-bluetooth.charge-36, #power-profiles-daemon.charge-36 { background-size: 36% 100%; }
+#battery.discharging.charge-36 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.36), mix(@control_maroon, @control_yellow, 0.36)); }
+#battery.charge-37, #custom-bluetooth.charge-37, #power-profiles-daemon.charge-37 { background-size: 37% 100%; }
+#battery.discharging.charge-37 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.37), mix(@control_maroon, @control_yellow, 0.37)); }
+#battery.charge-38, #custom-bluetooth.charge-38, #power-profiles-daemon.charge-38 { background-size: 38% 100%; }
+#battery.discharging.charge-38 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.38), mix(@control_maroon, @control_yellow, 0.38)); }
+#battery.charge-39, #custom-bluetooth.charge-39, #power-profiles-daemon.charge-39 { background-size: 39% 100%; }
+#battery.discharging.charge-39 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.39), mix(@control_maroon, @control_yellow, 0.39)); }
+#battery.charge-40, #custom-bluetooth.charge-40, #power-profiles-daemon.charge-40 { background-size: 40% 100%; }
+#battery.discharging.charge-40 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.40), mix(@control_maroon, @control_yellow, 0.40)); }
+#battery.charge-41, #custom-bluetooth.charge-41, #power-profiles-daemon.charge-41 { background-size: 41% 100%; }
+#battery.discharging.charge-41 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.41), mix(@control_maroon, @control_yellow, 0.41)); }
+#battery.charge-42, #custom-bluetooth.charge-42, #power-profiles-daemon.charge-42 { background-size: 42% 100%; }
+#battery.discharging.charge-42 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.42), mix(@control_maroon, @control_yellow, 0.42)); }
+#battery.charge-43, #custom-bluetooth.charge-43, #power-profiles-daemon.charge-43 { background-size: 43% 100%; }
+#battery.discharging.charge-43 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.43), mix(@control_maroon, @control_yellow, 0.43)); }
+#battery.charge-44, #custom-bluetooth.charge-44, #power-profiles-daemon.charge-44 { background-size: 44% 100%; }
+#battery.discharging.charge-44 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.44), mix(@control_maroon, @control_yellow, 0.44)); }
+#battery.charge-45, #custom-bluetooth.charge-45, #power-profiles-daemon.charge-45 { background-size: 45% 100%; }
+#battery.discharging.charge-45 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.45), mix(@control_maroon, @control_yellow, 0.45)); }
+#battery.charge-46, #custom-bluetooth.charge-46, #power-profiles-daemon.charge-46 { background-size: 46% 100%; }
+#battery.discharging.charge-46 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.46), mix(@control_maroon, @control_yellow, 0.46)); }
+#battery.charge-47, #custom-bluetooth.charge-47, #power-profiles-daemon.charge-47 { background-size: 47% 100%; }
+#battery.discharging.charge-47 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.47), mix(@control_maroon, @control_yellow, 0.47)); }
+#battery.charge-48, #custom-bluetooth.charge-48, #power-profiles-daemon.charge-48 { background-size: 48% 100%; }
+#battery.discharging.charge-48 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.48), mix(@control_maroon, @control_yellow, 0.48)); }
+#battery.charge-49, #custom-bluetooth.charge-49, #power-profiles-daemon.charge-49 { background-size: 49% 100%; }
+#battery.discharging.charge-49 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.49), mix(@control_maroon, @control_yellow, 0.49)); }
+#battery.charge-50, #custom-bluetooth.charge-50, #power-profiles-daemon.charge-50 { background-size: 50% 100%; }
+#battery.discharging.charge-50 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.50), mix(@control_maroon, @control_yellow, 0.50)); }
+#battery.charge-51, #custom-bluetooth.charge-51, #power-profiles-daemon.charge-51 { background-size: 51% 100%; }
+#battery.discharging.charge-51 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.51), mix(@control_maroon, @control_yellow, 0.51)); }
+#battery.charge-52, #custom-bluetooth.charge-52, #power-profiles-daemon.charge-52 { background-size: 52% 100%; }
+#battery.discharging.charge-52 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.52), mix(@control_maroon, @control_yellow, 0.52)); }
+#battery.charge-53, #custom-bluetooth.charge-53, #power-profiles-daemon.charge-53 { background-size: 53% 100%; }
+#battery.discharging.charge-53 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.53), mix(@control_maroon, @control_yellow, 0.53)); }
+#battery.charge-54, #custom-bluetooth.charge-54, #power-profiles-daemon.charge-54 { background-size: 54% 100%; }
+#battery.discharging.charge-54 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.54), mix(@control_maroon, @control_yellow, 0.54)); }
+#battery.charge-55, #custom-bluetooth.charge-55, #power-profiles-daemon.charge-55 { background-size: 55% 100%; }
+#battery.discharging.charge-55 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.55), mix(@control_maroon, @control_yellow, 0.55)); }
+#battery.charge-56, #custom-bluetooth.charge-56, #power-profiles-daemon.charge-56 { background-size: 56% 100%; }
+#battery.discharging.charge-56 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.56), mix(@control_maroon, @control_yellow, 0.56)); }
+#battery.charge-57, #custom-bluetooth.charge-57, #power-profiles-daemon.charge-57 { background-size: 57% 100%; }
+#battery.discharging.charge-57 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.57), mix(@control_maroon, @control_yellow, 0.57)); }
+#battery.charge-58, #custom-bluetooth.charge-58, #power-profiles-daemon.charge-58 { background-size: 58% 100%; }
+#battery.discharging.charge-58 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.58), mix(@control_maroon, @control_yellow, 0.58)); }
+#battery.charge-59, #custom-bluetooth.charge-59, #power-profiles-daemon.charge-59 { background-size: 59% 100%; }
+#battery.discharging.charge-59 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.59), mix(@control_maroon, @control_yellow, 0.59)); }
+#battery.charge-60, #custom-bluetooth.charge-60, #power-profiles-daemon.charge-60 { background-size: 60% 100%; }
+#battery.discharging.charge-60 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.60), mix(@control_maroon, @control_yellow, 0.60)); }
+#battery.charge-61, #custom-bluetooth.charge-61, #power-profiles-daemon.charge-61 { background-size: 61% 100%; }
+#battery.discharging.charge-61 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.61), mix(@control_maroon, @control_yellow, 0.61)); }
+#battery.charge-62, #custom-bluetooth.charge-62, #power-profiles-daemon.charge-62 { background-size: 62% 100%; }
+#battery.discharging.charge-62 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.62), mix(@control_maroon, @control_yellow, 0.62)); }
+#battery.charge-63, #custom-bluetooth.charge-63, #power-profiles-daemon.charge-63 { background-size: 63% 100%; }
+#battery.discharging.charge-63 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.63), mix(@control_maroon, @control_yellow, 0.63)); }
+#battery.charge-64, #custom-bluetooth.charge-64, #power-profiles-daemon.charge-64 { background-size: 64% 100%; }
+#battery.discharging.charge-64 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.64), mix(@control_maroon, @control_yellow, 0.64)); }
+#battery.charge-65, #custom-bluetooth.charge-65, #power-profiles-daemon.charge-65 { background-size: 65% 100%; }
+#battery.discharging.charge-65 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.65), mix(@control_maroon, @control_yellow, 0.65)); }
+#battery.charge-66, #custom-bluetooth.charge-66, #power-profiles-daemon.charge-66 { background-size: 66% 100%; }
+#battery.discharging.charge-66 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.66), mix(@control_maroon, @control_yellow, 0.66)); }
+#battery.charge-67, #custom-bluetooth.charge-67, #power-profiles-daemon.charge-67 { background-size: 67% 100%; }
+#battery.discharging.charge-67 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.67), mix(@control_maroon, @control_yellow, 0.67)); }
+#battery.charge-68, #custom-bluetooth.charge-68, #power-profiles-daemon.charge-68 { background-size: 68% 100%; }
+#battery.discharging.charge-68 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.68), mix(@control_maroon, @control_yellow, 0.68)); }
+#battery.charge-69, #custom-bluetooth.charge-69, #power-profiles-daemon.charge-69 { background-size: 69% 100%; }
+#battery.discharging.charge-69 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.69), mix(@control_maroon, @control_yellow, 0.69)); }
+#battery.charge-70, #custom-bluetooth.charge-70, #power-profiles-daemon.charge-70 { background-size: 70% 100%; }
+#battery.discharging.charge-70 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.70), mix(@control_maroon, @control_yellow, 0.70)); }
+#battery.charge-71, #custom-bluetooth.charge-71, #power-profiles-daemon.charge-71 { background-size: 71% 100%; }
+#battery.discharging.charge-71 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.71), mix(@control_maroon, @control_yellow, 0.71)); }
+#battery.charge-72, #custom-bluetooth.charge-72, #power-profiles-daemon.charge-72 { background-size: 72% 100%; }
+#battery.discharging.charge-72 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.72), mix(@control_maroon, @control_yellow, 0.72)); }
+#battery.charge-73, #custom-bluetooth.charge-73, #power-profiles-daemon.charge-73 { background-size: 73% 100%; }
+#battery.discharging.charge-73 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.73), mix(@control_maroon, @control_yellow, 0.73)); }
+#battery.charge-74, #custom-bluetooth.charge-74, #power-profiles-daemon.charge-74 { background-size: 74% 100%; }
+#battery.discharging.charge-74 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.74), mix(@control_maroon, @control_yellow, 0.74)); }
+#battery.charge-75, #custom-bluetooth.charge-75, #power-profiles-daemon.charge-75 { background-size: 75% 100%; }
+#battery.discharging.charge-75 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.75), mix(@control_maroon, @control_yellow, 0.75)); }
+#battery.charge-76, #custom-bluetooth.charge-76, #power-profiles-daemon.charge-76 { background-size: 76% 100%; }
+#battery.discharging.charge-76 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.76), mix(@control_maroon, @control_yellow, 0.76)); }
+#battery.charge-77, #custom-bluetooth.charge-77, #power-profiles-daemon.charge-77 { background-size: 77% 100%; }
+#battery.discharging.charge-77 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.77), mix(@control_maroon, @control_yellow, 0.77)); }
+#battery.charge-78, #custom-bluetooth.charge-78, #power-profiles-daemon.charge-78 { background-size: 78% 100%; }
+#battery.discharging.charge-78 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.78), mix(@control_maroon, @control_yellow, 0.78)); }
+#battery.charge-79, #custom-bluetooth.charge-79, #power-profiles-daemon.charge-79 { background-size: 79% 100%; }
+#battery.discharging.charge-79 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.79), mix(@control_maroon, @control_yellow, 0.79)); }
+#battery.charge-80, #custom-bluetooth.charge-80, #power-profiles-daemon.charge-80 { background-size: 80% 100%; }
+#battery.discharging.charge-80 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.80), mix(@control_maroon, @control_yellow, 0.80)); }
+#battery.charge-81, #custom-bluetooth.charge-81, #power-profiles-daemon.charge-81 { background-size: 81% 100%; }
+#battery.discharging.charge-81 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.81), mix(@control_maroon, @control_yellow, 0.81)); }
+#battery.charge-82, #custom-bluetooth.charge-82, #power-profiles-daemon.charge-82 { background-size: 82% 100%; }
+#battery.discharging.charge-82 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.82), mix(@control_maroon, @control_yellow, 0.82)); }
+#battery.charge-83, #custom-bluetooth.charge-83, #power-profiles-daemon.charge-83 { background-size: 83% 100%; }
+#battery.discharging.charge-83 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.83), mix(@control_maroon, @control_yellow, 0.83)); }
+#battery.charge-84, #custom-bluetooth.charge-84, #power-profiles-daemon.charge-84 { background-size: 84% 100%; }
+#battery.discharging.charge-84 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.84), mix(@control_maroon, @control_yellow, 0.84)); }
+#battery.charge-85, #custom-bluetooth.charge-85, #power-profiles-daemon.charge-85 { background-size: 85% 100%; }
+#battery.discharging.charge-85 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.85), mix(@control_maroon, @control_yellow, 0.85)); }
+#battery.charge-86, #custom-bluetooth.charge-86, #power-profiles-daemon.charge-86 { background-size: 86% 100%; }
+#battery.discharging.charge-86 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.86), mix(@control_maroon, @control_yellow, 0.86)); }
+#battery.charge-87, #custom-bluetooth.charge-87, #power-profiles-daemon.charge-87 { background-size: 87% 100%; }
+#battery.discharging.charge-87 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.87), mix(@control_maroon, @control_yellow, 0.87)); }
+#battery.charge-88, #custom-bluetooth.charge-88, #power-profiles-daemon.charge-88 { background-size: 88% 100%; }
+#battery.discharging.charge-88 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.88), mix(@control_maroon, @control_yellow, 0.88)); }
+#battery.charge-89, #custom-bluetooth.charge-89, #power-profiles-daemon.charge-89 { background-size: 89% 100%; }
+#battery.discharging.charge-89 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.89), mix(@control_maroon, @control_yellow, 0.89)); }
+#battery.charge-90, #custom-bluetooth.charge-90, #power-profiles-daemon.charge-90 { background-size: 90% 100%; }
+#battery.discharging.charge-90 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.90), mix(@control_maroon, @control_yellow, 0.90)); }
+#battery.charge-91, #custom-bluetooth.charge-91, #power-profiles-daemon.charge-91 { background-size: 91% 100%; }
+#battery.discharging.charge-91 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.91), mix(@control_maroon, @control_yellow, 0.91)); }
+#battery.charge-92, #custom-bluetooth.charge-92, #power-profiles-daemon.charge-92 { background-size: 92% 100%; }
+#battery.discharging.charge-92 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.92), mix(@control_maroon, @control_yellow, 0.92)); }
+#battery.charge-93, #custom-bluetooth.charge-93, #power-profiles-daemon.charge-93 { background-size: 93% 100%; }
+#battery.discharging.charge-93 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.93), mix(@control_maroon, @control_yellow, 0.93)); }
+#battery.charge-94, #custom-bluetooth.charge-94, #power-profiles-daemon.charge-94 { background-size: 94% 100%; }
+#battery.discharging.charge-94 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.94), mix(@control_maroon, @control_yellow, 0.94)); }
+#battery.charge-95, #custom-bluetooth.charge-95, #power-profiles-daemon.charge-95 { background-size: 95% 100%; }
+#battery.discharging.charge-95 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.95), mix(@control_maroon, @control_yellow, 0.95)); }
+#battery.charge-96, #custom-bluetooth.charge-96, #power-profiles-daemon.charge-96 { background-size: 96% 100%; }
+#battery.discharging.charge-96 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.96), mix(@control_maroon, @control_yellow, 0.96)); }
+#battery.charge-97, #custom-bluetooth.charge-97, #power-profiles-daemon.charge-97 { background-size: 97% 100%; }
+#battery.discharging.charge-97 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.97), mix(@control_maroon, @control_yellow, 0.97)); }
+#battery.charge-98, #custom-bluetooth.charge-98, #power-profiles-daemon.charge-98 { background-size: 98% 100%; }
+#battery.discharging.charge-98 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.98), mix(@control_maroon, @control_yellow, 0.98)); }
+#battery.charge-99, #custom-bluetooth.charge-99, #power-profiles-daemon.charge-99 { background-size: 99% 100%; }
+#battery.discharging.charge-99 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 0.99), mix(@control_maroon, @control_yellow, 0.99)); }
+#battery.charge-100, #custom-bluetooth.charge-100, #power-profiles-daemon.charge-100 { background-size: 100% 100%; }
+#battery.discharging.charge-100 { background-image: linear-gradient(to right, mix(@control_maroon, @control_yellow, 1.00), mix(@control_maroon, @control_yellow, 1.00)); }
