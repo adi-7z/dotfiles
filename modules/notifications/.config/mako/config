@@ -11,3 +11,12 @@ border-color=#566281
 border-size=2
 progress-color=over #313244
 border-radius=7
+
+[app-name=blueman summary=Bluetooth body~="^Pairing request for:" actionable=1]
+format=<b>%s</b>\n%b\n\nLeft click to confirm · Right click to deny
+width=380
+height=200
+default-timeout=45000
+ignore-timeout=1
+on-button-left=invoke-action confirm
+on-button-right=invoke-action deny

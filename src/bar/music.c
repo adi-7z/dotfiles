@@ -30,7 +30,7 @@ typedef struct {
 } Card;
 
 struct Music {
-    gpointer finder,bluetooth,wifi,audio;
+    gpointer finder,bluetooth,wifi,audio,display;
     GFile *mode;
     GFileMonitor *mode_watch;
     GtkWidget *strip;
@@ -322,8 +322,14 @@ static void fit_bar(Music *m) {
         chrome+=button;
     }
     int desired=MAX(150,chrome+m->text_width+2);
-    m->requested_width=MIN(desired,music_room(m,geometry(m).width));
-    if(!gtk_widget_get_visible(m->window)) size_cards(m,m->requested_width,height);
+    int screen=geometry(m).width;
+    /* Cap long titles at 24% of the output while preserving the transport controls. */
+    int limit=MAX(150,(int)lround(screen*.24));
+    m->requested_width=MIN(desired,MIN(limit,music_room(m,screen)));
+    if(!gtk_widget_get_visible(m->window)){
+        if(m->pill_width!=m->requested_width || height!=m->row_height)
+            size_cards(m,m->requested_width,height);
+    }
     else if(height!=m->row_height) size_cards(m,m->pill_width,height);
     if(m->showing) move_to(m,m->requested_width);
     gtk_layer_set_margin(GTK_WINDOW(m->window),BOTTOM,gtk_layer_get_margin(GTK_WINDOW(m->bar),BOTTOM));
@@ -432,23 +438,65 @@ static void make_card(Card *m,Music *owner) {
     }
 }
 
+// Browsers recycle one MPRIS player for every short video. Wait for a
+// stable title before changing the artwork, measuring text or moving bars.
+typedef struct {
+    Music *owner;
+    guint timer;
+    char *identity;
+} BrowserTrack;
+
+static void refresh(Music *m);
+static BrowserTrack *browser_track(PlayerctlPlayer *player) {
+    return g_object_get_data(G_OBJECT(player),"waybar-browser-track");
+}
+static void free_browser_track(gpointer data) {
+    BrowserTrack *track=data;
+    if(track->timer)g_source_remove(track->timer);
+    g_free(track->identity);
+    g_free(track);
+}
+static gboolean browser_settled(gpointer data) {
+    BrowserTrack *track=data;
+    track->timer=0;
+    refresh(track->owner);
+    return G_SOURCE_REMOVE;
+}
+static gboolean defer_browser(PlayerctlPlayer *player) {
+    BrowserTrack *track=browser_track(player);
+    if(!track)return FALSE;
+    g_autofree char *title=playerctl_player_get_title(player,NULL);
+    g_autofree char *artist=playerctl_player_get_artist(player,NULL);
+    g_autofree char *key=g_strdup_printf("%s\n%s",title?title:"",artist?artist:"");
+    if(g_strcmp0(track->identity,key)){
+        g_free(track->identity);
+        track->identity=g_steal_pointer(&key);
+        if(track->timer)g_source_remove(track->timer);
+        track->timer=g_timeout_add(2000,browser_settled,track);
+    }
+    return track->timer!=0;
+}
 static void update_card(Card *m, PlayerctlPlayer *chosen) {
+    BrowserTrack *track=browser_track(chosen);
+    gboolean hold=track && track->timer && chosen==m->active;
     g_set_object(&m->active,chosen);
     GVariant *meta=NULL;
     PlayerctlPlaybackStatus state;
     gboolean prev,next,play,pause;
     g_object_get(chosen,"metadata",&meta,"playback-status",&state,"can-go-previous",&prev,
                  "can-go-next",&next,"can-play",&play,"can-pause",&pause,NULL);
-    char *artist=playerctl_player_get_artist(chosen,NULL), *title=playerctl_player_get_title(chosen,NULL);
-    char *line=artist && *artist && title && *title ? g_strdup_printf("%s - %s",title,artist)
-        : g_strdup(title && *title ? title : artist && *artist ? artist : "Now playing");
-    gtk_label_set_single_line_mode(GTK_LABEL(m->title),TRUE);
-    gtk_label_set_text(GTK_LABEL(m->title),line);
-    if(m==&m->owner->front) m->owner->text_width=music_text_width(m->title);
-    g_free(line); g_free(artist); g_free(title);
-    const char *url=NULL;
-    if (meta) g_variant_lookup(meta,"mpris:artUrl","&s",&url);
-    set_cover(m,url);
+    if(!hold){
+        char *artist=playerctl_player_get_artist(chosen,NULL), *title=playerctl_player_get_title(chosen,NULL);
+        char *line=artist && *artist && title && *title ? g_strdup_printf("%s - %s",title,artist)
+            : g_strdup(title && *title ? title : artist && *artist ? artist : "Now playing");
+        gtk_label_set_single_line_mode(GTK_LABEL(m->title),TRUE);
+        gtk_label_set_text(GTK_LABEL(m->title),line);
+        if(m==&m->owner->front) m->owner->text_width=music_text_width(m->title);
+        g_free(line); g_free(artist); g_free(title);
+        const char *url=NULL;
+        if (meta) g_variant_lookup(meta,"mpris:artUrl","&s",&url);
+        set_cover(m,url);
+    }
     if (meta) g_variant_unref(meta);
     gboolean playing=state==PLAYERCTL_PLAYBACK_STATUS_PLAYING;
     m->playing=playing;
@@ -479,7 +527,7 @@ static void show_stack(Music *m) {
     gtk_revealer_set_reveal_child(GTK_REVEALER(m->drawer),multiple && m->hovering);
 }
 
-static void refresh(Music *m);
+
 
 static gboolean crossing(GtkWidget *w G_GNUC_UNUSED,GdkEventCrossing *e,Music *m) {
     if (!m->showing) return FALSE;
@@ -555,6 +603,13 @@ static void refresh(Music *m) {
     for (GList *it=managed;it;it=it->next) {
         PlayerctlPlaybackStatus state;
         g_object_get(it->data,"playback-status",&state,NULL);
+        BrowserTrack *track=browser_track(it->data);
+        if(track && track->timer){
+            if(it->data!=m->front.active && !g_hash_table_contains(m->cards,it->data))continue;
+            // Ignore brief empty/stopped states between clips.
+            if(state==PLAYERCTL_PLAYBACK_STATUS_STOPPED || !paused_track_has_metadata(it->data))
+                state=PLAYERCTL_PLAYBACK_STATUS_PLAYING;
+        }
         if (state==PLAYERCTL_PLAYBACK_STATUS_PLAYING) {
             if (!chosen || it->data==m->front.active) chosen=it->data;
         } else if (state==PLAYERCTL_PLAYBACK_STATUS_PAUSED && paused_track_has_metadata(it->data)) {
@@ -600,12 +655,26 @@ static void refresh(Music *m) {
     gtk_widget_show(m->window);
 }
 
-static void changed(PlayerctlPlayer *p G_GNUC_UNUSED, gpointer value G_GNUC_UNUSED, Music *m) { refresh(m); }
-static void status_changed(PlayerctlPlayer *p G_GNUC_UNUSED, PlayerctlPlaybackStatus state G_GNUC_UNUSED, Music *m) { refresh(m); }
+static void changed(PlayerctlPlayer *p, gpointer value G_GNUC_UNUSED, Music *m) {
+    if(!defer_browser(p))refresh(m);
+}
+static void status_changed(PlayerctlPlayer *p, PlayerctlPlaybackStatus state, Music *m) {
+    BrowserTrack *track=browser_track(p);
+    if(track && state==PLAYERCTL_PLAYBACK_STATUS_STOPPED && !track->timer)
+        track->timer=g_timeout_add(400,browser_settled,track);
+    else refresh(m);
+}
 static void add_player(PlayerctlPlayerManager *manager, PlayerctlPlayerName *name, Music *m) {
     if (!g_strcmp0(name->name,"playerctld")) return;
     PlayerctlPlayer *p=playerctl_player_new_from_name(name,NULL);
     if (!p) return;
+    const char *browsers[]={"brave","chromium","chrome","google-chrome","firefox","microsoft-edge","vivaldi","opera",NULL};
+    if(g_strv_contains(browsers,name->name)){
+        BrowserTrack *track=g_new0(BrowserTrack,1);
+        track->owner=m;
+        g_object_set_data_full(G_OBJECT(p),"waybar-browser-track",track,free_browser_track);
+        defer_browser(p);
+    }
     g_signal_connect(p,"metadata",G_CALLBACK(changed),m);
     g_signal_connect(p,"playback-status",G_CALLBACK(status_changed),m);
     playerctl_player_manager_manage_player(manager,p);
@@ -613,6 +682,7 @@ static void add_player(PlayerctlPlayerManager *manager, PlayerctlPlayerName *nam
     refresh(m);
 }
 static void vanished(PlayerctlPlayerManager *manager G_GNUC_UNUSED, PlayerctlPlayer *p, Music *m) {
+    g_object_set_data(G_OBJECT(p),"waybar-browser-track",NULL);
     g_signal_handlers_disconnect_by_data(p,m);
     refresh(m);
 }
@@ -771,6 +841,7 @@ static gboolean start(gpointer data) {
     place_clock(m);
     month_hole(&m->calendar);
     m->sections_dirty=TRUE;
+    m->sections_blur.bind_gamma=TRUE;
     init_blur(&m->sections_blur,m->bar);
     m->menu_hook=watch_menus();
     m->popup_hook=g_signal_add_emission_hook(g_signal_lookup("map",GTK_TYPE_WIDGET),
@@ -830,7 +901,10 @@ void wbcffi_deinit(void *data) {
     if (m->manager) {
         GList *players=NULL;
         g_object_get(m->manager,"players",&players,NULL);
-        for (GList *it=players;it;it=it->next) g_signal_handlers_disconnect_by_data(it->data,m);
+        for (GList *it=players;it;it=it->next) {
+            g_object_set_data(G_OBJECT(it->data),"waybar-browser-track",NULL);
+            g_signal_handlers_disconnect_by_data(it->data,m);
+        }
         g_signal_handlers_disconnect_by_data(m->manager,m);
     }
     g_clear_object(&m->selected);
@@ -840,6 +914,7 @@ void wbcffi_deinit(void *data) {
     if (m->motion_tick) gtk_widget_remove_tick_callback(m->bar,m->motion_tick);
     if (m->resize) g_signal_handlers_disconnect_by_data(m->bar,m);
     release_effect(&m->sections_blur);
+    if (m->sections_blur.gamma) zwlr_gamma_control_manager_v1_destroy(m->sections_blur.gamma);
     if (m->sections_blur.manager) ext_background_effect_manager_v1_destroy(m->sections_blur.manager);
     stop_tray(m);
     restore(m);

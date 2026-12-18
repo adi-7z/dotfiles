@@ -574,7 +574,7 @@ static gboolean find_draw(GtkWidget *w G_GNUC_UNUSED,cairo_t *cr,Finder *f){
     find_glass(f,x,y,width,h);
     // Keep the silhouette and bottom center throughout the handoff.
     find_round(cr,x+.5,y+.5,width-1,h-1,FIND_RADIUS-.5);
-    cairo_set_source_rgba(cr,30./255,30./255,46./255,.585+.285*t);cairo_fill_preserve(cr);
+    panel_tint(cr,f->bottom,f->blur.effect!=NULL,t);
     cairo_set_line_width(cr,1);
     cairo_set_source_rgba(cr,69./255,71./255,90./255,.90+.10*t);cairo_stroke_preserve(cr);
     cairo_clip(cr);

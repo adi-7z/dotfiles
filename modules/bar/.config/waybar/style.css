@@ -491,7 +491,11 @@ menu menuitem:disabled { color: @overlay1; }
 menu separator { min-height: 1px; background: @surface1; margin: 2px 6px; }
 
 .modules-center { transition: background-color 200ms ease; }
-.modules-center.expanded { background-color: alpha(@base,0.96); }
+/* Niri applies 90% opacity to the main bar. Match the control panel tint. */
+.modules-center.expanded {
+    background-color: alpha(@base,0.77);
+    background-image: linear-gradient(to top, alpha(@base,0.23) 26px, transparent 38px);
+}
 
 window#month-dismiss, window#month-dismiss decoration { background: transparent; box-shadow: none; border: none; }
 #clock { padding: 0 8px; }

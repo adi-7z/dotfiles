@@ -1,5 +1,6 @@
 #include <gdk/gdkwayland.h>
 #include "music-effect.h"
+#include "gamma-control.h"
 
 typedef struct {
     struct ext_background_effect_manager_v1 *manager;
@@ -8,6 +9,8 @@ typedef struct {
     cairo_region_t *last;
     gboolean capable;
     GtkWidget *tray;
+    gboolean bind_gamma;
+    struct zwlr_gamma_control_manager_v1 *gamma;
 } CardBlur;
 
 static void capabilities(void *data, struct ext_background_effect_manager_v1 *manager G_GNUC_UNUSED, uint32_t caps) {
@@ -18,6 +21,8 @@ static const struct ext_background_effect_manager_v1_listener blur_listener = {c
 static void registry_global(void *data, struct wl_registry *registry, uint32_t name,
                             const char *interface, uint32_t version G_GNUC_UNUSED) {
     CardBlur *blur=data;
+    if(blur->bind_gamma && !strcmp(interface,zwlr_gamma_control_manager_v1_interface.name))
+        blur->gamma=wl_registry_bind(registry,name,&zwlr_gamma_control_manager_v1_interface,1);
     if (!strcmp(interface,ext_background_effect_manager_v1_interface.name)) {
         blur->manager=wl_registry_bind(registry,name,&ext_background_effect_manager_v1_interface,1);
         ext_background_effect_manager_v1_add_listener(blur->manager,&blur_listener,blur);

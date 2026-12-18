@@ -79,10 +79,15 @@ static gboolean snapshot_tray(GtkWidget *view,cairo_t *cr G_GNUC_UNUSED,Music *m
     int w=gtk_widget_get_allocated_width(view),h=gtk_widget_get_allocated_height(view);
     int scale=gtk_widget_get_scale_factor(view);
     if (w<2 || h<2) return FALSE;
-    g_clear_pointer(&m->tray_snapshot,cairo_surface_destroy);
-    m->tray_snapshot=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w*scale,h*scale);
+    if(!m->tray_snapshot || cairo_image_surface_get_width(m->tray_snapshot)!=w*scale ||
+       cairo_image_surface_get_height(m->tray_snapshot)!=h*scale){
+        g_clear_pointer(&m->tray_snapshot,cairo_surface_destroy);
+        m->tray_snapshot=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w*scale,h*scale);
+    }
     cairo_surface_set_device_scale(m->tray_snapshot,scale,scale);
     cairo_t *copy=cairo_create(m->tray_snapshot);
+    cairo_set_operator(copy,CAIRO_OPERATOR_CLEAR);cairo_paint(copy);
+    cairo_set_operator(copy,CAIRO_OPERATOR_OVER);
     g_object_set_data(G_OBJECT(view),"capturing",GINT_TO_POINTER(1));
     gtk_widget_draw(view,copy);
     g_object_set_data(G_OBJECT(view),"capturing",NULL);
@@ -208,7 +213,15 @@ static gboolean tray_cross(GtkWidget *w G_GNUC_UNUSED,GdkEventCrossing *e,Music 
     return FALSE;
 }
 static gboolean check_tray(gpointer data) {
-    queue_tray(data);
+    Music *m=data;
+    // Visible changes already trigger allocation. Only probe unmapped trays
+    // where gtk_box_pack_start can bypass the container's add signal.
+    if(!gtk_widget_get_visible(m->tray_window)){
+        GList *items=gtk_container_get_children(GTK_CONTAINER(m->tray_box));
+        for(GList *it=items;it;it=it->next)
+            if(gtk_widget_get_visible(it->data)){queue_tray(m);break;}
+        g_list_free(items);
+    }
     return G_SOURCE_CONTINUE;
 }
 static void start_tray(Music *m) {

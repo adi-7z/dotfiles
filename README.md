@@ -17,8 +17,9 @@
 | Click | What opens |
 | --- | --- |
 | Speaker | Output, microphone and per-app volume. Right-click to mute. |
-| Bluetooth | Scan, pair and connect. Open ⓘ to trust or forget a device. |
+| Bluetooth | Scan, connect and confirm pairing codes inline. Open ⓘ to trust or forget a device. |
 | Wi-Fi | Choose a network and enter its password inline. |
+| Brightness | Adjust the backlight and night light warmth. Use the bottom-right switch to toggle night light. |
 | Clock | Scroll through months. Click again or outside to close. |
 | Power | Lock, log out, sleep, restart or shut down. |
 

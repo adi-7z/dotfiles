@@ -15,7 +15,7 @@ typedef struct {
 } BtDevice;
 typedef struct BtPanel BtPanel;
 typedef enum {BT_NONE,BT_POWER,BT_SCAN,BT_STOP,BT_CONNECT,BT_DISCONNECT,
-    BT_TRUST,BT_FORGET,BT_REGISTER,BT_PAIR,BT_CANCEL} BtJob;
+    BT_TRUST,BT_FORGET,BT_REGISTER,BT_PAIR,BT_CANCEL,BT_DEFAULT,BT_LINK} BtJob;
 typedef struct {
     int refs;
     BtPanel *ui;
@@ -27,7 +27,8 @@ typedef struct {
     char *adapter,*target,*error,*prompt,*code;
     char pin[17];
     guint registration,update;
-    BtJob job;
+    BtJob job,after_register;
+    gboolean link_done;
     gboolean powered,scanning,agent,ready,aborted;
 } BtSession;
 static void bt_changed(BtPanel *);
@@ -153,7 +154,18 @@ static void bt_props(GDBusObjectManagerClient *mgr,GDBusObjectProxy *object,GDBu
         }
     }
 }
+// Connect can trigger authentication on the default agent. Give the
+// previous desktop agent control back as soon as this transaction finishes.
+static void bt_drop_agent(BtSession *b){
+    if(!b->agent)return;
+    b->agent=FALSE;
+    g_dbus_connection_call(b->bus,BT_BLUEZ,"/org/bluez",BT_MANAGER,"UnregisterAgent",
+        g_variant_new("(o)",BT_AGENT),NULL,G_DBUS_CALL_FLAGS_NONE,3000,NULL,NULL,NULL);
+}
 static void bt_clear_prompt(BtSession *b){
+    if(b->link_done){
+        b->link_done=FALSE;b->job=BT_NONE;bt_drop_agent(b);
+    }
     if(b->question)g_dbus_method_invocation_return_dbus_error(b->question,
         "org.bluez.Error.Rejected","Pairing dismissed");
     b->question=NULL;
@@ -249,10 +261,18 @@ static void bt_done(GObject *source,GAsyncResult *res,gpointer data){
     g_autoptr(GVariant) reply=g_dbus_connection_call_finish(G_DBUS_CONNECTION(source),res,&err);
     if(b->ui){
         BtJob job=b->job;b->job=BT_NONE;
+        // A profile can connect before authentication has finished.
+        if(job==BT_CONNECT && reply && b->question && !b->aborted){
+            b->job=BT_CONNECT;b->link_done=TRUE;
+            bt_queue(b);bt_unref(b);return;
+        }
         bt_clear_prompt(b);
         if(b->aborted){
             if(reply && job==BT_REGISTER)b->agent=TRUE;
             b->aborted=FALSE;
+        }else if(job==BT_DEFAULT || (job==BT_REGISTER && !reply && b->after_register==BT_CONNECT)){
+            // If policy denies agent selection, keep ordinary Connect working.
+            bt_call(b,BT_LINK,b->target);
         }else if(!reply){
             const char *msg="Bluetooth action failed";
             if(job==BT_PAIR)msg="Pairing failed or cancelled";
@@ -263,18 +283,19 @@ static void bt_done(GObject *source,GAsyncResult *res,gpointer data){
             bt_error(b,msg);
         }else if(job==BT_REGISTER){
             b->agent=TRUE;
-            bt_call(b,BT_PAIR,b->target);
+            bt_call(b,b->after_register,b->target);
         }else if(job==BT_PAIR){
             BtDevice *d=bt_device(b,b->target);
             if(!d || !d->connected)bt_call(b,BT_CONNECT,b->target);
         }else if(job==BT_SCAN)b->scanning=TRUE;
         else if(job==BT_STOP)b->scanning=FALSE;
+        if(!b->job)bt_drop_agent(b);
         bt_queue(b);bt_changed(b->ui);
     }
     bt_unref(b);
 }
 static void bt_reject(BtSession *b){
-    if(b->job==BT_REGISTER || b->job==BT_PAIR || b->question)b->aborted=TRUE;
+    if(b->job==BT_REGISTER || b->job==BT_DEFAULT || b->job==BT_PAIR || b->job==BT_CONNECT)b->aborted=TRUE;
     bt_clear_prompt(b);
     if(b->job==BT_PAIR && b->target)
         g_dbus_connection_call(b->bus,BT_BLUEZ,b->target,BT_DEVICE,"CancelPairing",NULL,NULL,
@@ -290,7 +311,9 @@ static void bt_call(BtSession *b,BtJob job,const char *device){
     BtDevice *d=bt_device(b,device);
     const char *path=device?device:b->adapter,*iface=device?BT_DEVICE:BT_ADAPTER,*method=NULL;
     GVariant *args=NULL;
-    if(job==BT_PAIR && !b->agent)job=BT_REGISTER;
+    if((job==BT_PAIR || job==BT_CONNECT) && !b->agent){
+        b->after_register=job;job=BT_REGISTER;
+    }else if(job==BT_CONNECT)job=BT_DEFAULT;
     switch(job){
     case BT_SCAN:method="StartDiscovery";break;
     case BT_STOP:method="StopDiscovery";break;
@@ -311,7 +334,10 @@ static void bt_call(BtSession *b,BtJob job,const char *device){
         args=g_variant_new("(os)",BT_AGENT,"KeyboardDisplay");break;
     }
     case BT_PAIR:method="Pair";break;
-    case BT_CONNECT:method="Connect";break;
+    case BT_DEFAULT:
+        path="/org/bluez";iface=BT_MANAGER;method="RequestDefaultAgent";
+        args=g_variant_new("(o)",BT_AGENT);break;
+    case BT_LINK:job=BT_CONNECT;method="Connect";break;
     case BT_DISCONNECT:method="Disconnect";break;
     case BT_FORGET:
         path=b->adapter;iface=BT_ADAPTER;method="RemoveDevice";args=g_variant_new("(o)",device);break;
@@ -319,7 +345,7 @@ static void bt_call(BtSession *b,BtJob job,const char *device){
     }
     b->job=job;
     g_dbus_connection_call(b->bus,BT_BLUEZ,path,iface,method,args,NULL,G_DBUS_CALL_FLAGS_NONE,
-        job==BT_PAIR?90000:25000,b->cancel,bt_done,bt_ref(b));
+        (job==BT_PAIR || job==BT_CONNECT)?90000:25000,b->cancel,bt_done,bt_ref(b));
     bt_changed(b->ui);
 }
 static void bt_objects_ready(GObject *src,GAsyncResult *res,gpointer data){
@@ -363,6 +389,7 @@ static void bt_end(BtSession *b){
     if(b->update)g_source_remove(b->update);
     if(b->objects)g_signal_handlers_disconnect_by_data(b->objects,b);
     bt_reject(b);
+    bt_drop_agent(b);
     if(b->registration)g_dbus_connection_unregister_object(b->bus,b->registration);
     if(b->scanning && b->adapter)
         g_dbus_connection_call(b->bus,BT_BLUEZ,b->adapter,BT_ADAPTER,"StopDiscovery",NULL,NULL,

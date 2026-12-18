@@ -132,7 +132,7 @@ layer-rule {
 
 // Keep the client-defined rounded mask and blur the windows behind it.
 layer-rule {
-    match namespace="^bar-controls$"
+    match namespace="^bar-(controls|search)$"
     background-effect { xray false; }
 }
 
