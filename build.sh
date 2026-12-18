@@ -24,6 +24,7 @@ for module; do
  bar)
   mkdir -p "$bar"
   compile 'gtk+-3.0 gtk-layer-shell-0 playerctl wayland-client libnm libpulse-mainloop-glib' "$bar/music-lock-events.so" -shared -fPIC src/bar/music{,-effect}.c src/bar/gamma-control.c
+  compile "gtk+-3.0 wayland-client" "$bar/bell-blur.so" -shared -fPIC src/bar/{bell-blur,music-effect,gamma-control}.c -lm
   compile 'gtk+-3.0' "$bar/taskbar-local.so" -shared -fPIC src/bar/icon-fade.c
   compile 'gtk+-3.0' "$bar/panel-sf.so" -shared -fPIC "-DPANEL=\"$panel\"" src/bar/panel.c
   compile libsystemd "$lib/smooth-backlight" "-DPANEL=\"$panel\"" src/bar/backlight.c ;;

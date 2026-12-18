@@ -8,7 +8,7 @@
 
     "modules-left": ["cffi/music", "niri/workspaces#pages", "niri/workspaces#apps"],
     "modules-center": ["clock"],
-    "modules-right": ["cffi/icon-fade","pulseaudio/slider","custom/bluetooth","network","cffi/panel","battery","power-profiles-daemon","custom/power","tray"],
+    "modules-right": ["cffi/icon-fade","pulseaudio/slider","custom/bluetooth","network","cffi/panel","battery","custom/power","tray"],
 
     "tray": {"icon-size": 18, "icons": {
         "qBittorrent": "qbittorrent",
@@ -41,6 +41,7 @@
         "module_path": "@HOME@/.config/waybar/icon-fade/taskbar-local.so"
     },
     "battery": {
+        "tooltip": false,
         "interval": 15,
         "full-at-plugged": true,
         "format": "{capacity}%",
@@ -94,16 +95,6 @@
         "max-length": 50,
         "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
         "on-click-right": "if test -x @HOME@/.local/libexec/polished-sidebars/nm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/nm-sidebar --toggle; else exec nm-sidebar --toggle; fi"
-    },
-    "power-profiles-daemon": {
-        "tooltip": false,
-        "format": "{icon}",
-        "format-icons": {
-            "default": "-",
-            "performance": "",
-            "balanced": "󰚀",
-            "power-saver": ""
-            }
     },
     "custom/bluetooth": {
         "tooltip": false,

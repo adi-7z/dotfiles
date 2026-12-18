@@ -5,7 +5,7 @@ typedef struct {
     GtkWidget *win;
     CardBlur blur;
     GdkRectangle last_mask;
-    int center,bottom,width,anchor_width;
+    int center,bottom,width,anchor_width,shift;
     double meter_dx;
 } PanelSurface;
 static void controls_dismiss(Music *);
@@ -36,8 +36,11 @@ static gboolean panel_create(PanelSurface *p,Music *m,GtkWidget *trigger,int wid
     p->anchor_width=gtk_widget_get_allocated_width(trigger);
     p->center=origin+x+p->anchor_width/2;
     p->bottom=screen.height-gtk_layer_get_margin(bar,BOTTOM);
-    p->width=MIN(width,2*MIN(p->center-6,screen.width-p->center-6));
-    if(p->width<240 || p->bottom<265)return FALSE;
+    p->width=MIN(width,screen.width-12);
+    int centered=CLAMP(p->center,6+p->width/2,screen.width-6-p->width/2);
+    p->shift=centered-p->center;
+    p->center=centered;
+    if(p->width<MIN(width,240) || p->bottom<265)return FALSE;
     p->blur.manager=m->sections_blur.manager;
     p->blur.compositor=m->sections_blur.compositor;
     p->last_mask=(GdkRectangle){0};

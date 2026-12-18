@@ -50,6 +50,7 @@ static void hand_widget(GtkWidget *w,gpointer unused G_GNUC_UNUSED) {
     if(!gtk_widget_get_realized(w)) return;
     const char *name=gtk_widget_get_name(w);
     if(g_str_equal(name,"clock") || g_str_equal(name,"custom-bluetooth") ||
+       g_str_equal(name,"custom-power") || g_str_equal(name,"battery") ||
        g_str_equal(name,"network") || g_str_equal(name,"power-profiles-daemon")) {
         w=gtk_widget_get_ancestor(w,GTK_TYPE_EVENT_BOX);
         if(!w) return;

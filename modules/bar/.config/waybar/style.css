@@ -67,7 +67,6 @@ tooltip label {
 #clock,
 #custom-power,
 #network,
-#power-profiles-daemon,
 #custom-bluetooth {
     background: @surface0;
     color: @text;
@@ -101,8 +100,7 @@ tooltip label {
 }
 
 #custom-bluetooth,
-#network,
-#power-profiles-daemon {
+#network {
     font-size: 15px;
 }
 
@@ -149,41 +147,9 @@ tooltip label {
 #custom-bluetooth,
 #network.wifi,
 #network.disconnected,
-#network.disabled,
-#power-profiles-daemon {
+#network.disabled {
     min-width: 40px;
     padding: 0;
-}
-
-@keyframes fade-performance {
-    from { color: alpha(@control_peach, 0.15); }
-    to { color: @control_peach; }
-}
-
-#power-profiles-daemon.performance {
-    font-size: 12px;
-    color: @control_peach;
-    animation: fade-performance 200ms ease-out;
-}
-
-@keyframes fade-balanced {
-    from { color: alpha(@control_yellow, 0.15); }
-    to { color: @control_yellow; }
-}
-
-#power-profiles-daemon.balanced {
-    color: @control_yellow;
-    animation: fade-balanced 200ms ease-out;
-}
-
-@keyframes fade-power-saver {
-    from { color: alpha(@control_green, 0.15); }
-    to { color: @control_green; }
-}
-
-#power-profiles-daemon.power-saver {
-    color: @control_green;
-    animation: fade-power-saver 200ms ease-out;
 }
 
 #workspaces button {
@@ -396,13 +362,6 @@ tooltip label {
     color: @control_maroon;
 }
 
-#power-profiles-daemon {
-    background-image: linear-gradient(to right, @control_surface2, @control_surface2);
-    background-position: left center;
-    background-repeat: no-repeat;
-    background-size: 0% 100%;
-}
-
 #music-row { padding: 0 2px; }
 #music-title { background: transparent; color: @text; padding: 0 6px; }
 #music-title label {
@@ -452,7 +411,7 @@ window#waybar-tray, #tray-panel > viewport, #tray-panel #tray {
     background-color: transparent;
     transition: none;
 }
-#battery, #custom-bluetooth, #power-profiles-daemon, #network {
+#battery, #custom-bluetooth, #network {
     transition: background-size 320ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 

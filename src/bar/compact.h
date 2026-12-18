@@ -16,6 +16,7 @@ static void compact_sync(Music *m) {
     if(m->calendar.outside) month_close(&m->calendar);
     int margin=on?0:m->bottom_margin;
     gtk_layer_set_margin(bar,BOTTOM,margin);
+    place_clock(m);
     gtk_layer_set_margin(GTK_WINDOW(m->window),BOTTOM,margin);
     if(m->tray_window) gtk_layer_set_margin(GTK_WINDOW(m->tray_window),BOTTOM,margin);
     if(!on) {

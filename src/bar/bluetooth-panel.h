@@ -8,7 +8,10 @@ typedef struct { int action,x,y,w,h; char *path; } BtHit;
 typedef struct Wifi Wifi;
 typedef struct AudioPanel AudioPanel;
 typedef struct DisplayPanel DisplayPanel;
+typedef struct BatteryStats BatteryStats;
 struct BtPanel {
+    gboolean battery;
+    BatteryStats *stats;
     DisplayPanel *display;
     gboolean wireless,sound;
     AudioPanel *audio;
@@ -27,7 +30,7 @@ struct BtPanel {
     int count,hover,hover_action,was,pressed,rows,candidates,saved;
     char *selected,*press_path;
     gboolean confirm,closing,painting;
-    guint tick;
+    guint tick,close_guard;
     gint64 changed_at,start,resize,hover_at,level_at,scroll_at,content_at;
     double fraction,from,height,goal,initial,level,level_from,level_goal,scroll,scroll_from,offset;
 };
@@ -350,17 +353,21 @@ static void bt_body(BtPanel *p,cairo_t *cr,int h){
 #include "wifi-panel.h"
 #include "audio-panel.h"
 #include "display-panel.h"
+#include "battery-panel.h"
 // Keep only the previous visible content, never the backdrop or live controls.
 // Both groups share the bottom anchor, including when a resize is interrupted.
 static void bt_content(BtPanel *p,cairo_t *cr,int h,double alpha){
     gint64 now=g_get_monotonic_time();
     BtSession *b=p->session;
-    if(p->display){
+    if(p->battery || p->display){
         cairo_save(cr);
         cairo_translate(cr,0,-h);
         if(alpha<1)cairo_push_group(cr);
-        bt_switch(p,cr,h,p->layer.m->sections_blur.gamma!=NULL,FALSE);
-        display_body(p,cr,h);
+        if(p->battery)battery_body(p,cr,h);
+        else {
+            bt_switch(p,cr,h,p->layer.m->sections_blur.gamma!=NULL,FALSE);
+            display_body(p,cr,h);
+        }
         if(alpha<1){cairo_pop_group_to_source(cr);cairo_paint_with_alpha(cr,alpha);}
         cairo_restore(cr);
         return;
@@ -414,7 +421,8 @@ static gboolean bt_draw(GtkWidget *w,cairo_t *cr,BtPanel *p){
     int h=round(p->height),left=s->center-s->width/2;
     double t=p->fraction;
     int width=2*lround((s->anchor_width+(s->width-s->anchor_width)*t)/2.);
-    int height=round(28+(h-28)*t),x=s->center-width/2,y=s->bottom-height;
+    int center=s->center-lround(s->shift*(1.-t));
+    int height=round(28+(h-28)*t),x=center-width/2,y=s->bottom-height;
     int hint=(p->hover>=0 && p->hover<p->count)?p->hits[p->hover].action:0;
     if(p->selected && hint!=p->hover_action && p->frame)p->refresh=TRUE;
     p->hover_action=hint;
@@ -432,9 +440,10 @@ static gboolean bt_draw(GtkWidget *w,cairo_t *cr,BtPanel *p){
         cairo_restore(cr);
     }
     int tw=gtk_widget_get_allocated_width(p->trigger),th=gtk_widget_get_allocated_height(p->trigger);
-    bt_hit_add(p,cr,B_CLOSE,NULL,(s->width-tw)/2,h-BT_FOOT,tw,BT_FOOT);
+    int offset=p->battery?CLAMP(-s->shift,tw/2+BT_EDGE-s->width/2,s->width/2-tw/2-BT_FOOT-BT_EDGE):0;
+    bt_hit_add(p,cr,B_CLOSE,NULL,(s->width-tw)/2+offset,h-BT_FOOT,tw,BT_FOOT);
     cairo_save(cr);
-    cairo_translate(cr,s->center+s->meter_dx-tw/2,s->bottom-BT_FOOT/2-th/2);
+    cairo_translate(cr,(p->battery?s->center-s->shift+lround((offset+s->shift)*t):center)+s->meter_dx-tw/2,s->bottom-BT_FOOT/2-th/2);
     double mix=p->sound?row_ease((t-.16)/.74):0;
     if(p->meter && mix<1){
         cairo_set_source_surface(cr,p->meter,0,0);cairo_paint(cr);
@@ -455,7 +464,7 @@ static int bt_hit(BtPanel *p,double x,double y){
     for(int i=p->count-1;i>=0;i--){
         BtHit *h=p->hits+i;
         if(p->sound && (h->action==A_DEVICE || h->action==A_APP_MUTE || h->action==A_APP_LEVEL) && (y<A_HEAD || y>=A_HEAD+BT_ROW*p->rows))continue;
-        if(!p->display && !p->sound && !p->selected && (p->wireless || !p->session->prompt) && (h->action==W_JOIN||h->action==B_DETAILS||
+        if(!p->battery && !p->display && !p->sound && !p->selected && (p->wireless || !p->session->prompt) && (h->action==W_JOIN||h->action==B_DETAILS||
             h->action==BT_CONNECT||h->action==BT_DISCONNECT||h->action==BT_PAIR)
             && (y<30 || y>=30+BT_ROW*p->rows))continue;
         if(x>=h->x&&x<h->x+h->w&&y>=h->y&&y<h->y+h->h)return i;
@@ -478,6 +487,7 @@ static void bt_sidebar(void){
     g_spawn_async(NULL,args,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,NULL);
 }
 static void bt_activate(BtPanel *p,int action,const char *path){
+    if(p->battery){if(action==BAT_MODE)battery_cycle(p->stats);return;}
     if(p->display){if(action==BT_POWER)night_toggle(p);return;}
     if(p->sound){audio_action(p,action,path);return;}
     if(p->wireless){wifi_action(p,action,path);return;}
@@ -550,7 +560,7 @@ static gboolean bt_mouse(GtkWidget *w,GdkEventButton *e,BtPanel *p){
 static gboolean bt_key(GtkWidget *w,GdkEventKey *e,BtPanel *p){
     (void)w;
     BtSession *b=p->session;
-    if(p->display || p->sound){
+    if(p->battery || p->display || p->sound){
         if(e->keyval==GDK_KEY_Escape)bt_move(p,TRUE);
         return TRUE;
     }
@@ -578,6 +588,7 @@ static gboolean bt_key(GtkWidget *w,GdkEventKey *e,BtPanel *p){
 }
 static gboolean bt_scroll(GtkWidget *w,GdkEventScroll *e,BtPanel *p){
     (void)w;
+    if(p->battery)return TRUE;
     if(p->display){
         if(p->closing)return TRUE;
         int hit=bt_hit(p,e->x,e->y);
@@ -612,6 +623,7 @@ static gboolean bt_scroll(GtkWidget *w,GdkEventScroll *e,BtPanel *p){
 }
 static void bt_destroy(BtPanel *p){
     if(!p->layer.win)return;
+    if(p->close_guard){g_source_remove(p->close_guard);p->close_guard=0;}
     if(p->tick)gtk_widget_remove_tick_callback(p->layer.win,p->tick);
     p->tick=0;
     bt_neighbors(p,0);
@@ -620,13 +632,22 @@ static void bt_destroy(BtPanel *p){
     p->refresh=FALSE;
     g_clear_pointer(&p->meter,cairo_surface_destroy);
     release_effect(&p->layer.blur);
-    if(p->display)p->display->drag=0;else if(p->sound)audio_end(p);else if(p->wireless)wifi_end(p);else {bt_end(p->session);p->session=NULL;}
+    if(p->battery)battery_end(p);else if(p->display)p->display->drag=0;else if(p->sound)audio_end(p);else if(p->wireless)wifi_end(p);else {bt_end(p->session);p->session=NULL;}
     gtk_widget_destroy(p->layer.win);p->layer.win=NULL;
     bt_hits_clear(p);
     g_clear_pointer(&p->selected,g_free);g_clear_pointer(&p->press_path,g_free);
 }
+// A hidden output can stop delivering frame callbacks mid-dismissal.
+static gboolean panel_finish_close(gpointer data){
+    BtPanel *p=data;
+    p->close_guard=0;
+    if(p->closing)bt_destroy(p);
+    return G_SOURCE_REMOVE;
+}
 static void bt_move(BtPanel *p,gboolean close){
     if(p->closing==close && p->tick)return;
+    if(p->close_guard){g_source_remove(p->close_guard);p->close_guard=0;}
+    if(close)p->close_guard=g_timeout_add(320,panel_finish_close,p);
     if(close && p->session)bt_reject(p->session);
     p->from=p->fraction;p->closing=close;p->start=g_get_monotonic_time();
     gtk_layer_set_keyboard_mode(GTK_WINDOW(p->layer.win),close?
@@ -635,6 +656,8 @@ static void bt_move(BtPanel *p,gboolean close){
 }
 static void controls_dismiss(Music *m){
     BtPanel *p=m->bluetooth;
+    if(p&&p->layer.win)bt_move(p,TRUE);
+    p=m->battery;
     if(p&&p->layer.win)bt_move(p,TRUE);
     p=m->display;
     if(p&&p->layer.win)bt_move(p,TRUE);
@@ -646,18 +669,22 @@ static void controls_dismiss(Music *m){
 static void bt_open(BtPanel *p){
     Music *m=p->layer.m;
     if(p->layer.win){bt_move(p,!p->closing);return;}
-    BtPanel *others[]={m->bluetooth,m->wifi,m->audio,m->display};
+    BtPanel *others[]={m->bluetooth,m->wifi,m->audio,m->display,m->battery};
     for(guint i=0;i<G_N_ELEMENTS(others);i++)if(others[i] && others[i]!=p && others[i]->layer.win)bt_destroy(others[i]);
     if(m->calendar.outside)month_close(&m->calendar);
     power_close(&m->power);
-    if(!panel_create(&p->layer,m,p->trigger,314)){if(p->wireless)wifi_settings();else if(!p->sound && !p->display)bt_sidebar();return;}
+    int width=p->battery?204:p->display?220:p->wireless?314:282;
+    if(!panel_create(&p->layer,m,p->trigger,width)){if(p->wireless)wifi_settings();else if(!p->sound && !p->display && !p->battery)bt_sidebar();return;}
     p->fraction=p->from=p->level=p->level_goal=p->level_from=0;
     p->offset=p->scroll_from=p->scroll=0;
     p->closing=p->confirm=FALSE;
     p->pressed=p->hover=p->was=-1;
     p->rows=1;p->candidates=0;p->initial=p->height=p->goal=105;
     p->content_at=g_get_monotonic_time()+65000;
-    if(p->display){
+    if(p->battery){
+        p->initial=p->height=p->goal=BAT_HEIGHT;
+        battery_start(p);
+    }else if(p->display){
         p->initial=p->height=p->goal=D_HEIGHT;
         p->level=p->level_goal=p->level_from=p->display->on;
     }else if(p->sound)audio_start(p);else if(p->wireless)wifi_start(p);else p->session=bt_session(p);
@@ -708,19 +735,21 @@ static void bt_find(GtkWidget *w,gpointer data){
         p->range=w;
         p->trigger=gtk_widget_get_ancestor(w,GTK_TYPE_EVENT_BOX);
         if(!p->trigger)p->trigger=w;
-    }else if(!p->display && !p->sound && !strcmp(gtk_widget_get_name(w),p->wireless?"network":"custom-bluetooth"))
+    }else if(!p->display && !p->sound && !strcmp(gtk_widget_get_name(w),p->battery?"battery":p->wireless?"network":"custom-bluetooth"))
         p->trigger=gtk_widget_get_ancestor(w,GTK_TYPE_EVENT_BOX);
     else if(GTK_IS_CONTAINER(w))gtk_container_foreach(GTK_CONTAINER(w),bt_find,p);
 }
-typedef enum { PANEL_BLUETOOTH,PANEL_WIFI,PANEL_AUDIO,PANEL_DISPLAY } PanelKind;
+typedef enum { PANEL_BLUETOOTH,PANEL_WIFI,PANEL_AUDIO,PANEL_DISPLAY,PANEL_BATTERY } PanelKind;
 static void panel_attach(Music *m,PanelKind kind){
     if(!m->section[2])return;
     BtPanel *p=g_new0(BtPanel,1);
+    p->battery=kind==PANEL_BATTERY;
     p->wireless=kind==PANEL_WIFI;p->sound=kind==PANEL_AUDIO;
     if(kind==PANEL_DISPLAY){p->display=g_new0(DisplayPanel,1);p->display->warmth=.55;}
     bt_find(m->section[2],p);
     if(!p->trigger){g_free(p->display);g_free(p);return;}
     switch(kind){
+    case PANEL_BATTERY:m->battery=p;break;
     case PANEL_DISPLAY:m->display=p;break;
     case PANEL_AUDIO:m->audio=p;break;
     case PANEL_WIFI:m->wifi=p;break;
@@ -740,6 +769,7 @@ static void bt_attach(Music *m){
     panel_attach(m,PANEL_WIFI);
     panel_attach(m,PANEL_AUDIO);
     panel_attach(m,PANEL_DISPLAY);
+    panel_attach(m,PANEL_BATTERY);
 }
 static void panel_detach(Music *m,BtPanel *p){
     if(!p)return;
@@ -751,6 +781,6 @@ static void panel_detach(Music *m,BtPanel *p){
     g_object_unref(p->trigger);g_clear_object(&p->hand);g_free(p);
 }
 static void bt_detach(Music *m){
-    panel_detach(m,m->display);panel_detach(m,m->audio);panel_detach(m,m->wifi);panel_detach(m,m->bluetooth);
-    m->display=m->audio=m->wifi=m->bluetooth=NULL;
+    panel_detach(m,m->battery);panel_detach(m,m->display);panel_detach(m,m->audio);panel_detach(m,m->wifi);panel_detach(m,m->bluetooth);
+    m->battery=m->display=m->audio=m->wifi=m->bluetooth=NULL;
 }

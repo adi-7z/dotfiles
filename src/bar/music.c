@@ -30,7 +30,10 @@ typedef struct {
 } Card;
 
 struct Music {
-    gpointer finder,bluetooth,wifi,audio,display;
+    GDBusConnection *bell_bus;
+    guint locate;
+    int bell_x,bell_bottom,bell_width,bell_height;
+    gpointer finder,bluetooth,wifi,audio,display,battery;
     GFile *mode;
     GFileMonitor *mode_watch;
     GtkWidget *strip;
@@ -177,18 +180,18 @@ static void place_clock(Music *m) {
     gtk_widget_get_allocation(m->section[0],&l);
     gtk_widget_get_allocation(m->section[1],&c);
     gtk_widget_get_allocation(m->section[2],&r);
-    int space=r.x-l.x-l.width-c.width;
+    int space=r.x-l.x-l.width-c.width-36;
     if (space<0) return;
     int gap=MIN(8,space/2);
     int origin=m->shifted ? gtk_layer_get_margin(GTK_WINDOW(m->bar),LEFT) : 0;
     int span=m->shifted ? geometry(m).width : gtk_widget_get_allocated_width(m->bar);
     int center=(span-c.width+1)/2-origin;
-    int x=CLAMP(center,l.x+l.width+gap,r.x-c.width-gap);
+    int x=CLAMP(center,l.x+l.width+gap,r.x-c.width-36-gap);
     RowMotion *row=g_object_get_data(G_OBJECT(m->section[0]),"waybar-row-motion");
     if (row && row->tick) {
-        int end=CLAMP(center,l.x+row->target+gap,r.x-c.width-gap);
+        int end=CLAMP(center,l.x+row->target+gap,r.x-c.width-36-gap);
         int start=center+row->clock_from;
-        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+gap,r.x-c.width-gap);
+        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+gap,r.x-c.width-36-gap);
     }
     if (row) row->clock_offset=x-center;
     if (x!=c.x) {
@@ -197,6 +200,22 @@ static void place_clock(Music *m) {
         m->sections_dirty=TRUE;
 
     }
+    if(m->bell_bus && c.width>1){
+        GdkRectangle screen=geometry(m);
+        int bx=x+c.width+22+(m->shifted?origin:(screen.width-span)/2);
+        int bottom=gtk_layer_get_margin(GTK_WINDOW(m->bar),BOTTOM);
+        if(bx!=m->bell_x || bottom!=m->bell_bottom || screen.width!=m->bell_width || screen.height!=m->bell_height){
+            m->bell_x=bx;m->bell_bottom=bottom;m->bell_width=screen.width;m->bell_height=screen.height;
+            g_dbus_connection_emit_signal(m->bell_bus,NULL,"/org/waybar/Bell","org.waybar.Bell",
+                "Position",g_variant_new("(iiii)",bx,bottom,screen.width,screen.height),NULL);
+        }
+    }
+}
+static void bell_locate(GDBusConnection *bus G_GNUC_UNUSED,const char *sender G_GNUC_UNUSED,
+    const char *path G_GNUC_UNUSED,const char *iface G_GNUC_UNUSED,const char *member G_GNUC_UNUSED,
+    GVariant *args G_GNUC_UNUSED,gpointer data){
+    Music *m=data;
+    m->bell_x=0;place_clock(m);
 }
 
 static void position(Music *m, int pill_width) {
@@ -301,6 +320,7 @@ static int music_room(Music *m,int screen) {
     if(!m->section[0] || !m->section[1] || !m->section[2]) return MAX(150,screen-32-m->main_width);
     gtk_widget_get_preferred_width(m->section[0],&fixed,NULL);
     gtk_widget_get_preferred_width(m->section[1],NULL,&clock);
+    clock+=36;
     gtk_widget_get_preferred_width(m->section[2],NULL,&right);
     if(m->app_list) gtk_widget_get_preferred_width(m->app_list,NULL,&apps);
     /* Use the unscrolled list, never the current viewport size. Otherwise
@@ -855,6 +875,12 @@ static gboolean start(gpointer data) {
     start_tray(m);
     compact_start(m);
     find_attach(m);
+    m->bell_bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+    if(m->bell_bus){
+        m->locate=g_dbus_connection_signal_subscribe(m->bell_bus,NULL,"org.waybar.Bell","Locate",
+            "/org/waybar/Bell",NULL,G_DBUS_SIGNAL_FLAGS_NONE,bell_locate,m,NULL);
+        place_clock(m);
+    }
     bt_attach(m);
     bridge_start(m);
     m->sections_blur.tray=m->tray_window;
@@ -890,6 +916,8 @@ void wbcffi_deinit(void *data) {
     Music *m=data;
     if (m->menu_hook) g_signal_remove_emission_hook(g_signal_lookup("insert",GTK_TYPE_MENU_SHELL),m->menu_hook);
     bt_detach(m);
+    if(m->locate)g_dbus_connection_signal_unsubscribe(m->bell_bus,m->locate);
+    g_clear_object(&m->bell_bus);
     find_clear(m);
     compact_clear(m);
     power_clear(&m->power);

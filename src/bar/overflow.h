@@ -58,7 +58,7 @@ static void limit_strip(GtkWidget *bar,GtkAllocation *a,Taskbar *task) {
     int request;
     gtk_widget_get_size_request(bar,&request,NULL);
     int available=request>0?MIN(request,a->width):a->width;
-    int capacity=MAX(fixed,available-clock-right-16);
+    int capacity=MAX(fixed,available-clock-right-16-36);
     int target=MIN(fixed+apps,capacity);
     RowMotion *r=&task->row;
     task->fixed=fixed;

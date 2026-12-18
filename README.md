@@ -21,6 +21,7 @@
 | Wi-Fi | Choose a network and enter its password inline. |
 | Brightness | Adjust the backlight and night light warmth. Use the bottom-right switch to toggle night light. |
 | Clock | Scroll through months. Click again or outside to close. |
+| Battery | Check battery health, power, remaining time, CPU, RAM and disk usage. Click the profile to switch modes. |
 | Power | Lock, log out, sleep, restart or shut down. |
 
 Hover over the music stack to switch players. Click a song title to focus its window.

@@ -34,9 +34,6 @@ typedef struct {
     Taskbar taskbar;
     Pages pages;
     Smooth meters[3];
-    GtkWidget *profile;
-    guint cpu_timer;
-    guint64 last_total, last_idle;
     GtkRange *speaker;
     gulong speaker_change;
     GDBusConnection *bus;
@@ -212,45 +209,9 @@ static void watch_bluetooth(Instance *instance) {
         "/org/freedesktop/DBus", "org.bluez", G_DBUS_SIGNAL_FLAGS_NONE, bluez_event, instance, NULL);
 }
 
-static gboolean update_cpu(gpointer data) {
-    Instance *instance = data;
-    unsigned long long user, nice, system, idle, wait, irq, softirq, steal;
-    FILE *stat = fopen("/proc/stat", "r");
-    if (!stat) return G_SOURCE_CONTINUE;
-    int fields = fscanf(stat, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
-                        &user, &nice, &system, &idle, &wait, &irq, &softirq, &steal);
-    fclose(stat);
-    if (fields != 8) return G_SOURCE_CONTINUE;
-    guint64 inactive = idle + wait;
-    guint64 total = user + nice + system + inactive + irq + softirq + steal;
-    if (instance->last_total && total > instance->last_total && inactive >= instance->last_idle) {
-        double busy = 1.0 - (double)(inactive - instance->last_idle) / (total - instance->last_total);
-        int percent = (int)(CLAMP(busy, 0.0, 1.0) * 100 + 0.5);
-        GtkStyleContext *style = gtk_widget_get_style_context(instance->profile);
-        char *old = g_object_get_data(G_OBJECT(instance->profile), "cpu-class");
-        char *current = g_strdup_printf("charge-%d", percent);
-        if (g_strcmp0(old, current)) {
-            if (old) gtk_style_context_remove_class(style, old);
-            gtk_style_context_add_class(style, current);
-            char *tip = g_strdup_printf("CPU %d%%", percent);
-            gtk_widget_set_tooltip_text(instance->profile, tip);
-            g_free(tip);
-            g_object_set_data_full(G_OBJECT(instance->profile), "cpu-class", current, g_free);
-        } else g_free(current);
-    }
-    instance->last_total = total;
-    instance->last_idle = inactive;
-    return G_SOURCE_CONTINUE;
-}
-
 static void attach_label(GtkWidget *widget, gpointer data) {
     Instance *instance = data;
     const char *name = gtk_widget_get_name(widget);
-    if (!instance->profile && g_str_equal(name, "power-profiles-daemon")) {
-        instance->profile = g_object_ref(widget);
-        update_cpu(instance);
-        instance->cpu_timer = g_timeout_add_seconds(1, update_cpu, instance);
-    }
     if (!instance->speaker && GTK_IS_RANGE(widget) && g_str_equal(name, "pulseaudio-slider") &&
         !gtk_style_context_has_class(gtk_widget_get_style_context(widget), "mic")) {
         instance->speaker = GTK_RANGE(g_object_ref(widget));
@@ -369,8 +330,6 @@ void wbcffi_deinit(void *data) {
         g_object_unref(instance->bus);
     }
     if (instance->refresh) g_source_remove(instance->refresh);
-    if (instance->cpu_timer) g_source_remove(instance->cpu_timer);
-    g_clear_object(&instance->profile);
     for(int i=0;i<3;i++) meter_clear(&instance->meters[i]);
     pages_clear(&instance->pages);
     disconnect_taskbar(&instance->taskbar);
