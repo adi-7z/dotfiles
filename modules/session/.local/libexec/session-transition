@@ -4,6 +4,7 @@ set -o pipefail
 fade="$HOME/.local/libexec/power-fade"
 case "${1-}" in
     lock)
+        unset FADE_LOCK_ROW SWAYLOCK_ROW_STDIN SWAYLOCK_RETURN_ROW
         locker=/usr/bin/swaylock
         local_lock="$HOME/.local/libexec/swaylock-pills"
         # Use the system package automatically after an Arch package upgrade.
@@ -13,13 +14,19 @@ case "${1-}" in
         if [[ ! -x "$fade" ]]; then exec /usr/bin/swaylock; fi
         # The cover consumes pointer and keyboard input while it is shown.
         # Lock even if the renderer never signals that it finished.
+        if [[ "$locker" == "$local_lock" ]]; then export FADE_LOCK_ROW=1; fi
         coproc COVER { exec "$fade" --lock-pair; }
         input=${COVER[1]-}
         output=${COVER[0]-}
         if [[ -n "$output" ]]; then
             IFS= read -r -t 0.40 -u "$output" state || :
         fi
-        SWAYLOCK_PAIRED_FADE=1 "$locker"
+        # Duplicate the coprocess descriptor so it survives exec.
+        if [[ ${state-} == frame && "$locker" == "$local_lock" ]] && exec {row}<&"$output"; then
+            SWAYLOCK_ROW_STDIN=1 SWAYLOCK_RETURN_ROW=1 SWAYLOCK_PAIRED_FADE=1 "$locker" <&"$row" 3>&"$input"
+        else
+            SWAYLOCK_PAIRED_FADE=1 "$locker"
+        fi
         result=$?
         if ((result!=0)) && [[ "$locker" == "$local_lock" ]]; then
             /usr/bin/swaylock

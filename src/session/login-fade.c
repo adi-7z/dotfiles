@@ -4,6 +4,7 @@
 
 /* Keep the blank cursor on every output until the last visible frame. */
 static GList *covers;
+#define LOGIN_MS 700
 static gint64 fading;
 static gint64 deadline,stable_since;
 static char *previous;
@@ -28,7 +29,7 @@ static gboolean finish(gpointer unused G_GNUC_UNUSED){
 static gboolean tick(GtkWidget *w,GdkFrameClock *clock,gpointer data) {
     (void)data;
     gtk_widget_queue_draw(w);
-    return gdk_frame_clock_get_frame_time(clock)-fading<500000;
+    return gdk_frame_clock_get_frame_time(clock)-fading<LOGIN_MS*1000;
 }
 static gboolean check(gpointer unused G_GNUC_UNUSED){
     gint64 now=g_get_monotonic_time();
@@ -44,11 +45,12 @@ static gboolean check(gpointer unused G_GNUC_UNUSED){
     g_print("Login fade: %s\n",ok?"desktop mapped":"startup timeout");
     fading=g_get_monotonic_time();
     for(GList *l=covers;l;l=l->next) gtk_widget_add_tick_callback(l->data,tick,NULL,NULL);
-    g_timeout_add(520,finish,NULL);
+    g_timeout_add(LOGIN_MS+32,finish,NULL);
     return G_SOURCE_REMOVE;
 }
 static gboolean paint(GtkWidget *w G_GNUC_UNUSED,cairo_t *cr,gpointer unused G_GNUC_UNUSED){
-    double t=fading?CLAMP((g_get_monotonic_time()-fading)/500000.,0.,1.):0.;
+    double t=fading?CLAMP((g_get_monotonic_time()-fading)/(LOGIN_MS*1000.),0.,1.):0.;
+    t=t*t*(3.-2.*t);
     cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr,0,0,0,1.-t);
     cairo_paint(cr);

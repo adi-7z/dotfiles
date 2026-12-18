@@ -233,14 +233,15 @@ binds {
 
     Mod+Shift+Slash { show-hotkey-overlay; }
 
-    Mod+W { spawn "sh" "-c" "cliphist list | fuzzel --dmenu --with-nth 2 | cliphist decode | wl-copy"; }
+    Mod+W repeat=false hotkey-overlay-title="Search Clipboard" { spawn "gdbus" "emit" "--session" "--object-path" "/org/waybar/Search" "--signal" "org.waybar.Search.Clipboard"; }
     Mod+E hotkey-overlay-title="Open Files" { spawn-sh "nautilus -w"; }
     Mod+Z hotkey-overlay-title="Open Brave Origin" { spawn "brave-origin"; }
     Mod+T hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty"; }
-    Mod+D hotkey-overlay-title="Run an Application: fuzzel" { spawn-sh "if test -x ~/.local/libexec/fuzzel-motion; then exec ~/.local/libexec/fuzzel-motion --prompt=; else exec fuzzel --prompt=; fi"; }
+    Mod+D repeat=false hotkey-overlay-title="Search Apps" { spawn "gdbus" "emit" "--session" "--object-path" "/org/waybar/Search" "--signal" "org.waybar.Search.Apps"; }
     Super+Alt+L repeat=false hotkey-overlay-title="Lock the Screen" { spawn "@HOME@/.local/libexec/session-transition" "lock"; }
     Super+Alt+S allow-when-locked=true hotkey-overlay-title=null { spawn-sh "pkill orca || exec orca"; }
     Super+Shift+W { spawn "sh" "-c" "exec ~/.config/waybar/scripts/launch.sh"; }
+    Super+Shift+C { spawn "sh" "-c" "exec ~/.config/niri/toggle-compact"; }
 
     XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02+ -l 1.0"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02-"; }
@@ -396,3 +397,5 @@ overview {
     backdrop-color "#11111b"
 }
 
+
+include "mode.kdl"

@@ -141,6 +141,9 @@ static void create_surface(struct swaylock_surface *surface) {
 	surface->subsurface = wl_subcompositor_get_subsurface(state->subcompositor, surface->child, surface->surface);
 	assert(surface->subsurface);
 	wl_subsurface_set_sync(surface->subsurface);
+	struct wl_region *empty = wl_compositor_create_region(state->compositor);
+	wl_surface_set_input_region(surface->child, empty);
+	wl_region_destroy(empty);
 
 	surface->ext_session_lock_surface_v1 = ext_session_lock_v1_get_lock_surface(
 		state->ext_session_lock_v1, surface->surface, surface->output);
@@ -1040,6 +1043,10 @@ static void display_in(int fd, short mask, void *data) {
 	}
 }
 
+static void finish_confirmation(void *data) {
+	((struct swaylock_state *)data)->run_display = false;
+}
+
 static void comm_in(int fd, short mask, void *data) {
 	if (mask & POLLIN) {
 		bool auth_success = false;
@@ -1047,7 +1054,8 @@ static void comm_in(int fd, short mask, void *data) {
 			exit(EXIT_FAILURE);
 		}
 		if (auth_success) {
-			// Authentication succeeded
+			// Only a positive authentication reply can display green.
+			state.confirmed = true;
 			state.run_display = false;
 		} else {
 			state.auth_state = AUTH_STATE_INVALID;
@@ -1184,6 +1192,7 @@ int main(int argc, char **argv) {
 		return EXIT_FAILURE;
 	}
 	state.eventloop = loop_create();
+	pills_start(&state);
 
 	struct wl_registry *registry = wl_display_get_registry(state.display);
 	wl_registry_add_listener(registry, &registry_listener, &state);
@@ -1261,7 +1270,6 @@ int main(int argc, char **argv) {
 	sa.sa_flags = SA_RESTART;
 	sigaction(SIGUSR1, &sa, NULL);
 
-	pills_start(&state);
     state.run_display = true;
 	while (state.run_display) {
 		errno = 0;
@@ -1271,6 +1279,20 @@ int main(int argc, char **argv) {
 		loop_poll(state.eventloop);
 	}
 
+	// PAM has replied and its helper exits. Stop watching the reply pipe
+	// before using the same frame loop for the bounded confirmation animation.
+	if (state.confirmed && state.args.show_indicator) {
+		loop_remove_fd(state.eventloop, get_comm_reply_fd());
+		pills_confirm();
+		if (loop_add_timer(state.eventloop, 160, finish_confirmation, &state)) {
+			state.run_display = true;
+			damage_state(&state);
+			while (state.run_display) {
+				if (wl_display_flush(state.display) == -1 && errno != EAGAIN) break;
+				loop_poll(state.eventloop);
+			}
+		}
+	}
 	ext_session_lock_v1_unlock_and_destroy(state.ext_session_lock_v1);
 	wl_display_roundtrip(state.display);
 

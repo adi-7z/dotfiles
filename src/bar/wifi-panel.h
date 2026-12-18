@@ -405,7 +405,7 @@ static void wifi_body(BtPanel *p,cairo_t *cr,int h){
         int text_width;pango_layout_get_pixel_size(l,&text_width,NULL);
         int width=MIN(w/2-30,text_width+36);
         if(!s->busy && !s->scanning)bt_hit_add(p,cr,W_SCAN,NULL,BT_EDGE,y-13,width,26);
-        bt_label(cr,l,BT_ICON,"",BT_EDGE+14,y,22,s->scanning?BT_DIM:BT_BLUE,FALSE);
+        bt_label(cr,l,BT_ICON,"",BT_EDGE+14,y,22,s->scanning?BT_DIM:BT_BLUE,FALSE);
         bt_label(cr,l,BT_SMALL,label,BT_EDGE+26,y,width-32,BT_DIM,TRUE);
     }else bt_tool(p,cr,l,h,0,W_SETTINGS,NULL,"",BT_BLUE);
 }

@@ -9,116 +9,48 @@
 
 static struct lock_view view;
 static int media=-1;
-static void ink(cairo_t *c,unsigned rgb) {
-    cairo_set_source_rgb(c,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.);
-}
-static void pill(cairo_t *c,double x,double width,double height,unsigned rgb,bool border) {
-    double r=height/2;
-    cairo_new_path(c);
-    cairo_arc(c,x+width-r,14,r,-G_PI_2,G_PI_2);
-    cairo_arc(c,x+r,14,r,G_PI_2,3*G_PI_2);
-    cairo_close_path(c);
-    ink(c,rgb);
-    if(border) {
-        cairo_fill_preserve(c);
-        ink(c,0x45475a);
-        cairo_set_line_width(c,1);
-        cairo_stroke(c);
-    } else cairo_fill(c);
-}
-static void text(cairo_t *c,const char *str,int x,int w,bool clock) {
-    if(w<1) return;
-    PangoLayout *l=pango_cairo_create_layout(c);
-    PangoFontDescription *font=pango_font_description_from_string(
-        clock?"SF Pro Display SemiBold 16px":"SF Pro Display SemiBold 13px");
-    pango_layout_set_font_description(l,font);
-    pango_font_description_free(font);
-    pango_layout_set_single_paragraph_mode(l,TRUE);
-    pango_layout_set_width(l,w*PANGO_SCALE);
-    pango_layout_set_ellipsize(l,PANGO_ELLIPSIZE_END);
-    if(clock) {
-        pango_layout_set_alignment(l,PANGO_ALIGN_CENTER);
-        PangoAttrList *attrs=pango_attr_list_new();
-        pango_attr_list_insert(attrs,pango_attr_font_features_new("tnum"));
-        pango_layout_set_attributes(l,attrs);
-        pango_attr_list_unref(attrs);
-    }
-    pango_layout_set_text(l,str,-1);
-    int h;
-    pango_layout_get_pixel_size(l,NULL,&h);
-    ink(c,0xbac2de);
-    cairo_move_to(c,x,round(14-h/2.));
-    pango_cairo_show_layout(c,l);
-    g_object_unref(l);
-}
-static void triangle(cairo_t *c,double x,double d) {
-    cairo_move_to(c,x,-4);
-    cairo_line_to(c,x+5*d,0);
-    cairo_line_to(c,x,4);
-    cairo_close_path(c);
-}
-static void clock_face(cairo_t *c,int cx,int cw) {
-    pill(c,cx+3,cw-6,22,0x313244,false);
-    char stamp[96];
-    time_t now=time(NULL);
-    struct tm tm;
-    localtime_r(&now,&tm);
-    strftime(stamp,sizeof stamp,"%a, %d %b %I:%M %p",&tm);
-    text(c,stamp,cx+5,cw-10,true);
-}
+#include "lock-row.h"
 #include "month-ui.h"
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <signal.h>
+#include <fcntl.h>
+
+// Return only the public row snapshot to the paired fade. A missing or
+// interrupted cover must never block successful authentication.
+void pills_confirm(void) {
+    if (!getenv("SWAYLOCK_RETURN_ROW")) return;
+    struct stat info;
+    if (fstat(3,&info) || !S_ISFIFO(info.st_mode)) return;
+    int flags=fcntl(3,F_GETFL);
+    if (flags<0 || fcntl(3,F_SETFL,flags|O_NONBLOCK)) return;
+    sigset_t blocked;
+    sigemptyset(&blocked);
+    sigaddset(&blocked,SIGPIPE);
+    sigprocmask(SIG_BLOCK,&blocked,NULL);
+    (void)write(3,&view,sizeof view);
+    close(3);
+}
+
 static void draw_row(cairo_t *c,struct swaylock_surface *s) {
-    int sw=s->width;
-    int cw=MIN(sw,view.clock_width>=180 && view.clock_width<=350?view.clock_width:200);
-    int cx=view.screen==sw?CLAMP(view.clock_x,0,sw-cw):(sw-cw)/2;
-    int left=view.screen==sw?CLAMP(view.left,12,MAX(12,sw/4)):12;
-    int width=MIN(view.width,cx-left-8);
-    s->buttons=0;
-    if(sw<100) return;
-    pill(c,cx+.5,cw-1,27,0x1e1e2e,true);
-    s->month.x=cx;s->month.width=cw;
-    clock_face(c,cx,cw);
-    if(width<140) return;
-    pill(c,left+.5,width-1,27,0x1e1e2e,true);
-    int end=left+width;
-    s->buttons=end-73;
-    cairo_save(c);
-    cairo_translate(c,left+13,14);
-    cairo_arc(c,0,0,10,0,2*G_PI);
-    ink(c,0x585b70);
-    cairo_fill(c);
-    cairo_arc(c,0,0,9,0,2*G_PI);
-    cairo_clip(c);
-    if(view.art[820]) {
-        cairo_surface_t *img=cairo_image_surface_create_for_data((unsigned char*)view.art,CAIRO_FORMAT_ARGB32,40,40,160);
-        cairo_scale(c,.5,.5);
-        cairo_set_source_surface(c,img,-20,-20);
-        cairo_paint(c);
-        cairo_surface_destroy(img);
-    } else {
-        ink(c,0x313244); cairo_paint(c);
-        cairo_translate(c,-5,-14);
-        text(c,"♪",0,12,false);
+    paint_lock_row(c,s->width,&view,&s->buttons,&s->month.x,&s->month.width);
+}
+
+// The cover publishes a complete snapshot behind its ready line. Never wait
+// on it or on Waybar. The live socket takes over once the event loop starts.
+static void initial_row(void) {
+    if(!getenv("SWAYLOCK_ROW_STDIN") || !getenv("SWAYLOCK_PAIRED_FADE")) return;
+    const int fd=STDIN_FILENO;
+    struct stat info;
+    if(fstat(fd,&info) || !S_ISFIFO(info.st_mode)) return;
+    int n=0;
+    struct lock_view snapshot;
+    if(!ioctl(fd,FIONREAD,&n) && n>=(int)sizeof snapshot &&
+       read(fd,&snapshot,sizeof snapshot)==sizeof snapshot) {
+        sanitize_row(&snapshot);
+        view=snapshot;
     }
-    cairo_restore(c);
-    text(c,view.title,left+29,width-108,false);
-    for(int i=0;i<3;i++) {
-        int x=end-73+i*24;
-        pill(c,x,22,22,0x313244,false);
-        cairo_save(c);
-        cairo_translate(c,x+11,14);
-        ink(c,(view.enabled&(1<<i))?0xcdd6f4:0x585b70);
-        if(i==1 && view.playing) {
-            cairo_rectangle(c,-3.5,-4,2.5,8);
-            cairo_rectangle(c,1,-4,2.5,8);
-        } else if(i==1) triangle(c,-2,1.3);
-        else {
-            int d=i==2?1:-1;
-            triangle(c,-4.5*d,d);triangle(c,1.5*d,d);
-        }
-        cairo_fill(c);
-        cairo_restore(c);
-    }
+
 }
 void pills_render(struct swaylock_surface *s) {
     if(!s->created || s->width<100 || s->height<100 || s->scale<1) return;
@@ -139,6 +71,7 @@ void pills_render(struct swaylock_surface *s) {
     cairo_paint(c);
     cairo_set_operator(c,CAIRO_OPERATOR_OVER);
     cairo_scale(c,s->scale,s->scale);
+    int old_x=s->month.x,old_width=s->month.width;
     draw_row(c,s);
     cairo_restore(c);
     wl_subsurface_set_position(s->strip_sub,0,s->height-40);
@@ -147,6 +80,14 @@ void pills_render(struct swaylock_surface *s) {
     wl_surface_damage_buffer(s->strip,0,0,INT32_MAX,INT32_MAX);
     wl_surface_commit(s->strip);
     month_place(s);
+    if(old_x!=s->month.x || old_width!=s->month.width) {
+        wl_subsurface_place_above(s->subsurface,s->month.surface);
+        wl_subsurface_set_position(s->subsurface,s->month.x,s->height-40);
+        if(old_width && old_width!=s->month.width && !s->dirty) {
+            s->dirty=true;
+            render(s);
+        }
+    }
 }
 void pills_destroy(struct swaylock_surface *s) {
     struct lock_month *m=&s->month;
@@ -186,16 +127,18 @@ static void receive(int fd,short mask,void *data) {
     struct lock_view v;
     ssize_t n=recv(fd,&v,sizeof v,MSG_DONTWAIT);
     if(n==sizeof v) {
-        v.title[sizeof v.title-1]=0;
-        if(!g_utf8_validate(v.title,-1,NULL)) v.title[0]=0;
-        view=v;
-        refresh(data);
+        sanitize_row(&v);
+        if(memcmp(&view,&v,sizeof view)){
+            view=v;
+            refresh(data);
+        }
     } else if(n==0 || (mask&(POLLERR|POLLHUP))) {
         struct swaylock_state *st=data;
         loop_add_timer(st->eventloop,0,disconnect_media,data);
     }
 }
 void pills_start(struct swaylock_state *st) {
+    initial_row();
     loop_add_timer(st->eventloop,1000*(60-time(NULL)%60),minute,st);
     struct sockaddr_un a={0};
     if(!lock_address(&a)) return;

@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# Defer to the packaged launcher once it no longer does an implicit import.
+if ! grep -Eq '^[[:space:]]*systemctl --user import-environment[[:space:]]*$' /usr/bin/niri-session; then
+    exec /usr/bin/niri-session "$@"
+fi
+# Affect only the bare import in this process, never other systemctl calls.
+systemctl() {
+    if [[ $# == 2 && $1 == --user && $2 == import-environment ]]; then
+        local name
+        for name in PATH LANG LANGUAGE LC_{ALL,CTYPE,NUMERIC,TIME,COLLATE,MONETARY,MESSAGES,PAPER,NAME,ADDRESS,TELEPHONE,MEASUREMENT,IDENTIFICATION} \
+            XDG_{CURRENT_DESKTOP,RUNTIME_DIR,SEAT,SESSION_CLASS,SESSION_DESKTOP,SESSION_ID,SESSION_TYPE,VTNR,DATA_DIRS,CONFIG_DIRS} \
+            DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK VSSCRIPT_PATH DEBUGINFOD_URLS; do
+            if [[ ${!name@a} == *x* ]]; then set -- "$@" "$name"; fi
+        done
+    fi
+    command systemctl "$@"
+}
+source /usr/bin/niri-session

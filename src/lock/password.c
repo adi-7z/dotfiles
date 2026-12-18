@@ -137,6 +137,7 @@ static void update_highlight(struct swaylock_state *state) {
 void swaylock_handle_key(struct swaylock_state *state,
 		xkb_keysym_t keysym, uint32_t codepoint) {
 
+	if (state->confirmed) return;
 	switch (keysym) {
 	case XKB_KEY_KP_Enter: /* fallthrough */
 	case XKB_KEY_Return:

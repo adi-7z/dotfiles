@@ -98,7 +98,7 @@ struct swaylock_state {
 	enum input_state input_state; // state of the password buffer and key inputs
 	uint32_t highlight_start; // position of highlight; 2048 = 1 full turn
 	int failed_attempts;
-	bool run_display, locked;
+	bool run_display, locked, confirmed;
 	struct ext_session_lock_manager_v1 *ext_session_lock_manager_v1;
 	struct ext_session_lock_v1 *ext_session_lock_v1;
 };
@@ -132,6 +132,12 @@ struct swaylock_surface {
 	struct pool_buffer indicator_buffers[2];
 	bool created;
 	bool dirty;
+	struct indicator_feedback {
+		double opacity, from, start_ms;
+		uint32_t highlight, color, origin, target;
+		double blend_ms;
+		bool active;
+	} feedback;
 	uint32_t width, height;
 	int32_t scale;
 	enum wl_output_subpixel subpixel;

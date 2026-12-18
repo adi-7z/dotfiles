@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+cd "${XDG_CONFIG_HOME:-$HOME/.config}/niri"
+exec 9>"$XDG_RUNTIME_DIR/niri-compact.lock"
+flock -n 9 || exit 0
+tmp=$(mktemp .mode.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+if grep -q '^include "compact.kdl"' mode.kdl; then
+    echo '// Standard layout' > "$tmp"
+else
+    niri validate -c "$PWD/compact.kdl"
+    echo 'include "compact.kdl"' > "$tmp"
+fi
+wipe="$HOME/.local/libexec/compact-wipe"
+if [[ -x $wipe ]]; then
+    "$wipe" "$tmp" || true
+    [[ -e $tmp ]] || exit 0
+fi
+mv -f "$tmp" mode.kdl

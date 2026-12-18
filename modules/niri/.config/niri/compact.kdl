@@ -1,0 +1,12 @@
+layout {
+ gaps 0
+ border { width 1; }
+ shadow { off; }
+}
+window-rule { geometry-corner-radius 0; }
+
+layer-rule {
+    match namespace="^compact-strip$"
+    background-effect { blur true; xray false; }
+    shadow { off; }
+}

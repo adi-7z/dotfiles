@@ -200,6 +200,9 @@ static gboolean suppress_taskbar(GtkWidget *widget G_GNUC_UNUSED, cairo_t *cr G_
 
 static gboolean paint_taskbar(GtkWidget *bar G_GNUC_UNUSED, cairo_t *cr, gpointer data) {
     Taskbar *task = data;
+    // This after-draw pass runs outside the left box's opacity group.
+    double section_alpha=task->sections[0]?gtk_widget_get_opacity(task->sections[0]):1.;
+    if(section_alpha==0)return FALSE;
     double end=task->end;
     if (!task->view && !task->moving) return FALSE;
     cairo_save(cr);
@@ -236,7 +239,7 @@ static gboolean paint_taskbar(GtkWidget *bar G_GNUC_UNUSED, cairo_t *cr, gpointe
         if(task->view && (pos.x+icon->width<=task->origin_x+task->scroll ||
             pos.x>=task->origin_x+task->scroll+task->page)) continue;
         cairo_set_source_surface(cr, icon->surface, pos.x, pos.y+task->origin_y);
-        cairo_paint_with_alpha(cr, pos.alpha);
+        cairo_paint_with_alpha(cr, pos.alpha*section_alpha);
     }
     if(fade) {
         cairo_pop_group_to_source(cr);

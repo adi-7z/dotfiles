@@ -8,7 +8,7 @@
 
     "modules-left": ["cffi/music", "niri/workspaces#pages", "niri/workspaces#apps"],
     "modules-center": ["clock"],
-    "modules-right": ["cffi/icon-fade","pulseaudio/slider#mic","pulseaudio/slider","custom/bluetooth","network","cffi/panel","battery","power-profiles-daemon","custom/power","tray"],
+    "modules-right": ["cffi/icon-fade","pulseaudio/slider","custom/bluetooth","network","cffi/panel","battery","power-profiles-daemon","custom/power","tray"],
 
     "tray": {"icon-size": 18, "icons": {
         "qBittorrent": "qbittorrent",
@@ -74,17 +74,14 @@
         "format": "{:%a, %d %b %I:%M %p}",
         "tooltip": false
     },
-    "pulseaudio/slider#mic": {
-        "orientation": "horizontal",
-        "target": "source",
-        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
-    },
     "pulseaudio/slider": {
+        "tooltip": false,
         "orientation": "horizontal",
         "target": "sink",
         "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
     },
     "network": {
+        "tooltip": false,
         "interval": 1,
         "format": "<span font_features=\"wbtr={bandwidthTotalBits:kib}\">󰤮</span>",
         "format-wifi": "<span font_features=\"wbtr={bandwidthTotalBits:kib}\">{icon}</span>",
@@ -109,6 +106,7 @@
             }
     },
     "custom/bluetooth": {
+        "tooltip": false,
         "exec": "~/.config/waybar/scripts/bluetooth-pill.py",
         "signal": 8,
         "exec-on-event": false,

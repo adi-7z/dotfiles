@@ -2,7 +2,8 @@
 typedef struct {
     GtkWidget *face,*reveal,*button,*bar,*center;
     GtkWidget *outside;
-    guint slide;
+    guint slide, dismiss_button;
+    gboolean pressed;
     gint64 started;
     int direction;
     cairo_surface_t *outgoing,*incoming;
@@ -144,6 +145,8 @@ static void month_settled(GtkRevealer *reveal,GParamSpec *pspec G_GNUC_UNUSED,Mo
         month_height(c,-1);
 }
 static void month_close(MonthCard *c) {
+    c->pressed=FALSE;
+    c->dismiss_button=0;
     if(c->outside) {
         GtkWidget *outside=c->outside;
         c->outside=NULL;
@@ -153,8 +156,11 @@ static void month_close(MonthCard *c) {
     gtk_style_context_remove_class(gtk_widget_get_style_context(c->center),"expanded");
     gtk_revealer_set_reveal_child(GTK_REVEALER(c->reveal),FALSE);
 }
-static gboolean outside_press(GtkWidget *w G_GNUC_UNUSED,GdkEventButton *ev G_GNUC_UNUSED,MonthCard *c) {
-    month_close(c);
+static gboolean month_dismiss(GtkWidget *w,GdkEventButton *ev,MonthCard *c) {
+    // Finish the pointer grab before removing the dismiss layer.
+    if(w!=c->outside) return TRUE;
+    if(ev->type==GDK_BUTTON_PRESS) c->dismiss_button=ev->button;
+    if(ev->type==GDK_BUTTON_RELEASE && c->dismiss_button==ev->button) month_close(c);
     return TRUE;
 }
 /* A non-keyboard layer catches a dismissal without stealing app focus.
@@ -189,14 +195,25 @@ static void month_outside(MonthCard *c) {
     gtk_layer_set_keyboard_mode(win,GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
     gtk_layer_set_layer(win,GTK_LAYER_SHELL_LAYER_TOP);
     for(int i=0;i<4;i++) gtk_layer_set_anchor(win,i,TRUE);
-    gtk_widget_add_events(c->outside,GDK_BUTTON_PRESS_MASK);
-    g_signal_connect(c->outside,"button-press-event",G_CALLBACK(outside_press),c);
+    gtk_widget_add_events(c->outside,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK);
+    g_signal_connect(c->outside,"button-press-event",G_CALLBACK(month_dismiss),c);
+    g_signal_connect(c->outside,"button-release-event",G_CALLBACK(month_dismiss),c);
     g_signal_connect_swapped(c->outside,"size-allocate",G_CALLBACK(month_hole),c);
     g_signal_connect_swapped(c->outside,"map",G_CALLBACK(month_hole),c);
     gtk_widget_show(c->outside);
 }
-static gboolean month_click(GtkWidget *w G_GNUC_UNUSED,GdkEventButton *ev,MonthCard *c) {
-    if(ev->button!=1 || ev->type!=GDK_BUTTON_PRESS) return FALSE;
+static gboolean month_click(GtkWidget *w G_GNUC_UNUSED,GdkEvent *ev,MonthCard *c) {
+    // Intercept before Waybar's native clock gestures. GDK sends an extra
+    // double/triple press at the same spot, but only one release per click.
+    if(ev->type!=GDK_BUTTON_PRESS && ev->type!=GDK_BUTTON_RELEASE &&
+       ev->type!=GDK_2BUTTON_PRESS && ev->type!=GDK_3BUTTON_PRESS) return FALSE;
+    if(ev->button.button!=GDK_BUTTON_PRIMARY) return FALSE;
+    if(ev->type!=GDK_BUTTON_RELEASE) {
+        c->pressed=TRUE;
+        return TRUE;
+    }
+    if(!c->pressed) return TRUE;
+    c->pressed=FALSE;
     if(gtk_revealer_get_reveal_child(GTK_REVEALER(c->reveal))) month_close(c);
     else {
         month_height(c,172+gtk_widget_get_allocated_height(c->button));
@@ -262,10 +279,10 @@ static void month_attach(MonthCard *c,GtkWidget *bar,GtkWidget **sections) {
     gtk_widget_set_size_request(c->face,198,172);
     gtk_container_add(GTK_CONTAINER(c->reveal),c->face);
     gtk_widget_add_events(c->face,GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
-    gtk_widget_add_events(clock,GDK_BUTTON_PRESS_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
+    gtk_widget_add_events(clock,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
     g_signal_connect(c->face,"draw",G_CALLBACK(month_draw),c);
     g_signal_connect(c->face,"scroll-event",G_CALLBACK(month_scroll),c);
-    g_signal_connect(clock,"button-press-event",G_CALLBACK(month_click),c);
+    g_signal_connect(clock,"event",G_CALLBACK(month_click),c);
     g_signal_connect(clock,"scroll-event",G_CALLBACK(month_scroll),c);
     g_signal_connect_swapped(bar,"unmap",G_CALLBACK(month_close),c);
     g_signal_connect(c->reveal,"notify::child-revealed",G_CALLBACK(month_settled),c);

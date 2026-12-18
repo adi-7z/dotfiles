@@ -30,7 +30,7 @@ typedef struct {
 } Card;
 
 struct Music {
-    gpointer finder,bluetooth,wifi;
+    gpointer finder,bluetooth,wifi,audio;
     GFile *mode;
     GFileMonitor *mode_watch;
     GtkWidget *strip;
