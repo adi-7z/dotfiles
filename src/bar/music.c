@@ -30,6 +30,11 @@ typedef struct {
 } Card;
 
 struct Music {
+    gpointer finder,bluetooth,wifi;
+    GFile *mode;
+    GFileMonitor *mode_watch;
+    GtkWidget *strip;
+    int bottom_margin,strip_height;
     gpointer bridge;
     PlayerctlPlayer *selected;
     GtkWidget *root, *bar, *window, *reveal, *drawer, *others, *lip;
@@ -451,6 +456,7 @@ static void update_card(Card *m, PlayerctlPlayer *chosen) {
     gtk_widget_set_sensitive(m->buttons[0],prev);
     gtk_widget_set_sensitive(m->buttons[1],playing ? pause : play);
     gtk_widget_set_sensitive(m->buttons[2],next);
+    for(int i=0;i<3;i++) hand_widget(m->buttons[i],NULL);
     atk_object_set_name(gtk_widget_get_accessible(m->buttons[1]),playing ? "Pause" : "Play");
 }
 
@@ -692,6 +698,25 @@ static gboolean apply_card_blur(GtkWidget *window,cairo_t *cr G_GNUC_UNUSED,Musi
 }
 
 #include "tray-panel.h"
+#include "compact.h"
+#include "control-surface.h"
+// Keep fractional input and use the same physical travel across row heights.
+enum { LIST_PAN_US=115000, LIST_SCROLL_PX=44 };
+static double list_pixels(const GdkEventScroll *e){
+    switch(e->direction){
+    case GDK_SCROLL_UP:return -LIST_SCROLL_PX;
+    case GDK_SCROLL_DOWN:return LIST_SCROLL_PX;
+    case GDK_SCROLL_SMOOTH:return e->delta_y*LIST_SCROLL_PX;
+    default:return 0;
+    }
+}
+static double list_pan(double from,double to,gint64 elapsed){
+    double u=CLAMP((double)elapsed/LIST_PAN_US,0.,1.);
+    return from+(to-from)*(1.-(1.-u)*(1.-u));
+}
+#include "search.h"
+#include "bluez-panel.h"
+#include "bluetooth-panel.h"
 #include "lock-bridge.h"
 
 static gboolean start(gpointer data) {
@@ -740,6 +765,7 @@ static gboolean start(gpointer data) {
     m->resize=g_signal_connect(m->bar,"size-allocate",G_CALLBACK(main_resized),m);
     init_blur(&m->blur,m->window);
     find_sections(m->bar,m);
+    hand_tree(m->bar,NULL);
     month_attach(&m->calendar,m->bar,m->section);
     power_attach(&m->power,m->bar,m->section[2],&m->sections_dirty);
     place_clock(m);
@@ -756,6 +782,9 @@ static gboolean start(gpointer data) {
     g_signal_connect(m->window,"unmap",G_CALLBACK(unmap_music),m);
     gtk_widget_show_all(m->reveal);
     start_tray(m);
+    compact_start(m);
+    find_attach(m);
+    bt_attach(m);
     bridge_start(m);
     m->sections_blur.tray=m->tray_window;
     m->manager=playerctl_player_manager_new(NULL);
@@ -789,6 +818,9 @@ void wbcffi_deinit(void *data) {
     if(((Music*)data)->bridge) bridge_stop(((Music*)data)->bridge);
     Music *m=data;
     if (m->menu_hook) g_signal_remove_emission_hook(g_signal_lookup("insert",GTK_TYPE_MENU_SHELL),m->menu_hook);
+    bt_detach(m);
+    find_clear(m);
+    compact_clear(m);
     power_clear(&m->power);
     month_clear(&m->calendar);
     if (m->popup_hook) g_signal_remove_emission_hook(g_signal_lookup("map",GTK_TYPE_WIDGET),m->popup_hook);

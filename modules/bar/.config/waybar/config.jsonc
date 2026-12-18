@@ -96,7 +96,7 @@
         "tooltip-format-disconnected": "disconnected",
         "max-length": 50,
         "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
-        "on-click": "if test -x @HOME@/.local/libexec/polished-sidebars/nm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/nm-sidebar --toggle; else exec nm-sidebar --toggle; fi"
+        "on-click-right": "if test -x @HOME@/.local/libexec/polished-sidebars/nm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/nm-sidebar --toggle; else exec nm-sidebar --toggle; fi"
     },
     "power-profiles-daemon": {
         "tooltip": false,
@@ -113,7 +113,7 @@
         "signal": 8,
         "exec-on-event": false,
         "return-type": "json",
-        "on-click": "if test -x @HOME@/.local/libexec/polished-sidebars/bm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/bm-sidebar --toggle; else exec bm-sidebar --toggle; fi"
+        "on-click-right": "if test -x @HOME@/.local/libexec/polished-sidebars/bm-sidebar; then exec @HOME@/.local/libexec/polished-sidebars/bm-sidebar --toggle; else exec bm-sidebar --toggle; fi"
     },
     "custom/power": {
         "format": "",

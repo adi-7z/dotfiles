@@ -130,6 +130,12 @@ layer-rule {
 
 }
 
+// Keep the client-defined rounded mask and blur the windows behind it.
+layer-rule {
+    match namespace="^bar-controls$"
+    background-effect { xray false; }
+}
+
 layer-rule {
     match namespace="^waybar(-music|-tray)?$"
     background-effect { xray false; }

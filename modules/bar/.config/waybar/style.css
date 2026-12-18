@@ -495,3 +495,22 @@ menu separator { min-height: 1px; background: @surface1; margin: 2px 6px; }
 
 window#month-dismiss, window#month-dismiss decoration { background: transparent; box-shadow: none; border: none; }
 #clock { padding: 0 8px; }
+
+window#bar-search, window#bar-search decoration, window#bar-search entry,
+window#bar-search entry:focus {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+window#bar-search entry {
+    font-family: "SF Pro Display", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    color: @text;
+    caret-color: @blue;
+    min-height: 0;
+}
+window#bar-search entry placeholder { color: @overlay2; }
+window#bar-search entry selection { background: @surface2; color: @text; }

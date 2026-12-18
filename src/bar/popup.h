@@ -39,9 +39,47 @@ static gboolean draw_popup(GtkWidget *w,cairo_t *cr G_GNUC_UNUSED,gpointer unuse
     return FALSE;
 }
 
+// GtkButtons and scales have input-only windows. Never set the hand on
+// a shared parent window, which also covers gaps and passive indicators.
+static void hand_window(GdkWindow *win,GtkWidget *w,GdkCursor *hand) {
+    gpointer owner=NULL;
+    gdk_window_get_user_data(win,&owner);
+    if(owner==w) gdk_window_set_cursor(win,hand);
+}
+static void hand_widget(GtkWidget *w,gpointer unused G_GNUC_UNUSED) {
+    if(!gtk_widget_get_realized(w)) return;
+    const char *name=gtk_widget_get_name(w);
+    if(g_str_equal(name,"clock") || g_str_equal(name,"custom-bluetooth") ||
+       g_str_equal(name,"network") || g_str_equal(name,"power-profiles-daemon")) {
+        w=gtk_widget_get_ancestor(w,GTK_TYPE_EVENT_BOX);
+        if(!w) return;
+    } else if(GTK_IS_EVENT_BOX(w)) {
+        GtkWidget *parent=gtk_widget_get_parent(w);
+        if(!parent || !g_str_equal(gtk_widget_get_name(parent),"tray")) return;
+    } else if(!GTK_IS_BUTTON(w) && !GTK_IS_SCALE(w) &&
+              !(GTK_IS_MENU_ITEM(w) && !GTK_IS_SEPARATOR_MENU_ITEM(w))) return;
+    GdkWindow *win=gtk_widget_get_window(w);
+    if(!win) return;
+    GdkCursor *hand=NULL;
+    if(gtk_widget_is_sensitive(w)){
+        GdkDisplay *display=gtk_widget_get_display(w);
+        hand=gdk_cursor_new_from_name(display,"pointer");
+        if(!hand) hand=gdk_cursor_new_for_display(display,GDK_HAND2);
+    }
+    hand_window(win,w,hand);
+    for(GList *l=gdk_window_peek_children(win);l;l=l->next)
+        hand_window(l->data,w,hand);
+    g_clear_object(&hand);
+}
+static void hand_tree(GtkWidget *w,gpointer data){
+    hand_widget(w,data);
+    if(GTK_IS_CONTAINER(w)) gtk_container_foreach(GTK_CONTAINER(w),hand_tree,data);
+}
+
 static gboolean popup_map(GSignalInvocationHint *hint G_GNUC_UNUSED,guint n G_GNUC_UNUSED,
                           const GValue *values,gpointer data) {
     GtkWidget *w=g_value_get_object(values);
+    hand_widget(w,NULL);
     CardBlur *b=data;
     if(!GTK_IS_WINDOW(w) || gtk_window_get_window_type(GTK_WINDOW(w))!=GTK_WINDOW_POPUP) return TRUE;
     GtkWidget *child=gtk_bin_get_child(GTK_BIN(w));
@@ -50,6 +88,12 @@ static gboolean popup_map(GSignalInvocationHint *hint G_GNUC_UNUSED,guint n G_GN
 
     GtkStyleContext *ctx=gtk_widget_get_style_context(w);
     gtk_style_context_add_class(ctx,menu?"wb-menu":"wb-tip");
+    // Avoid a rectangular flash when compositor blur outlives the menu.
+    if(menu && b->tray && gtk_widget_get_mapped(b->tray) &&
+       !gtk_menu_shell_get_parent_shell(GTK_MENU_SHELL(child))) {
+        menu_begin(w,b->tray);
+        return TRUE;
+    }
     if(!b->capable || !gtk_widget_get_window(w) || g_object_get_data(G_OBJECT(w),"wb-popup-mask")) {
         if(menu) menu_begin(w,b->tray);
         return TRUE;
