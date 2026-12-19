@@ -72,7 +72,14 @@ def undo(folder):
     records = json.loads((folder / "changes.json").read_text())
     for name, (old, new) in records.items():
         if signature(target(Path(name))) not in (old, new):
-            raise RuntimeError(f"Edited since install: {name}. Save changes before undo.")
+            rescue = folder / "before-undo" / name
+            src = target(Path(name))
+            if signature(src) is None:
+                continue
+            replace(src, rescue)
+            if signature(rescue) != signature(src):
+                raise RuntimeError(f"Backup verification failed for {name}")
+            print("Saved manual edit:", rescue)
     for name, (old, new) in reversed(list(records.items())):
         p = target(Path(name))
         if signature(p) == old:

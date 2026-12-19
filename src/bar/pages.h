@@ -99,7 +99,9 @@ static gboolean draw_pages(GtkWidget *box,cairo_t *cr,gpointer data) {
     p->x=p->tick?p->from+(dest-p->from)*row_ease(t):dest;
     p->alpha=t<.5?p->from_alpha*(1.-row_ease(2.*t)):row_ease(2.*t-1.);
     cairo_translate(cr,p->x,cy);
-    cairo_set_source_rgb(cr,99./255,119./255,159./255);
+    GdkRGBA accent={99./255,119./255,159./255,1};
+    gtk_style_context_lookup_color(gtk_widget_get_style_context(box),"focus_accent",&accent);
+    gdk_cairo_set_source_rgba(cr,&accent);
     cairo_arc(cr,0,0,11,0,2*G_PI);
     cairo_fill(cr);
     cairo_scale(cr,9.6,9.6);

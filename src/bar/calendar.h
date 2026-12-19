@@ -11,7 +11,49 @@ typedef struct {
     double delta;
     guint32 last_scroll;
 } MonthCard;
+/* Refresh once per style update, never read files in a frame callback. */
+static struct { unsigned original; const char *name; unsigned themed; } tones[] = {
+    {0xf5e0dc, "rosewater", 0},
+    {0xf2cdcd, "flamingo", 0},
+    {0xf5c2e7, "pink", 0},
+    {0xcba6f7, "mauve", 0},
+    {0xf38ba8, "red", 0},
+    {0xeba0ac, "maroon", 0},
+    {0xfab387, "peach", 0},
+    {0xf9e2af, "yellow", 0},
+    {0xa6e3a1, "green", 0},
+    {0x94e2d5, "teal", 0},
+    {0x89dceb, "sky", 0},
+    {0x74c7ec, "sapphire", 0},
+    {0x89b4fa, "blue", 0},
+    {0xb4befe, "lavender", 0},
+    {0xcdd6f4, "text", 0},
+    {0xbac2de, "subtext1", 0},
+    {0xa6adc8, "subtext0", 0},
+    {0x9399b2, "overlay2", 0},
+    {0x7f849c, "overlay1", 0},
+    {0x6c7086, "overlay0", 0},
+    {0x585b70, "surface2", 0},
+    {0x45475a, "surface1", 0},
+    {0x313244, "surface0", 0},
+    {0x1e1e2e, "base", 0},
+    {0x181825, "mantle", 0},
+    {0x11111b, "crust", 0},
+};
+static void update_tones(GtkWidget *widget, gpointer data G_GNUC_UNUSED) {
+    GtkStyleContext *ctx=gtk_widget_get_style_context(widget);
+    for(size_t i=0;i<G_N_ELEMENTS(tones);i++){
+        GdkRGBA c;
+        tones[i].themed=tones[i].original;
+        if(gtk_style_context_lookup_color(ctx,tones[i].name,&c))
+            tones[i].themed=((unsigned)round(c.red*255)<<16) |
+                ((unsigned)round(c.green*255)<<8) | (unsigned)round(c.blue*255);
+    }
+}
 static void card_ink(cairo_t *cr,unsigned rgb) {
+    for(size_t i=0;i<G_N_ELEMENTS(tones);i++){
+        if(rgb==tones[i].original){rgb=tones[i].themed;break;}
+    }
     cairo_set_source_rgb(cr,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.);
 }
 static void card_text(cairo_t *cr,PangoLayout *l,const char *text,double x,double y,

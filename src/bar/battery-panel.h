@@ -4,7 +4,7 @@
 #include <sys/statvfs.h>
 #define PROFILE_BUS "org.freedesktop.UPower.PowerProfiles"
 #define PROFILE_PATH "/org/freedesktop/UPower/PowerProfiles"
-enum { BAT_MODE=500,BAT_HEIGHT=288,BAT_ROWS=7 };
+enum { BAT_MODE=500,BAT_HEIGHT=262,BAT_ROWS=7 };
 struct BatteryStats {
     BtPanel *panel;
     int refs,mode,previous,direction;
@@ -12,9 +12,9 @@ struct BatteryStats {
     guint timer;
     GDBusProxy *profiles;
     gboolean pending,error;
-    char *battery,*disk,*rc6;
-    guint64 gpu_idle;
-    gint64 gpu_stamp;
+    char *battery,*disk;
+    GHashTable *gpu;
+    gboolean gpu_pending;
     char status[48],eta[64],value[BAT_ROWS][48];
     double start[BAT_ROWS],target[BAT_ROWS],rate;
     guint64 total,idle,busy;
@@ -26,7 +26,7 @@ static const unsigned mode_colors[]={0xa6e3a1,0xf9e2af,0xfab387};
 static void battery_unref(BatteryStats *s){
     if(--s->refs)return;
     g_clear_object(&s->profiles);
-    g_free(s->battery);g_free(s->disk);g_free(s->rc6);g_free(s);
+    g_free(s->battery);g_free(s->disk);g_clear_pointer(&s->gpu,g_hash_table_unref);g_free(s);
 }
 static void battery_mode(GDBusProxy *proxy,GVariant *changes,const char **invalid,BatteryStats *s){
     (void)changes;(void)invalid;
@@ -121,6 +121,85 @@ static void battery_supply(BatteryStats *s){
     if(m<60)g_snprintf(s->eta,64,"~%dm %s",m,suffix);
     else g_snprintf(s->eta,64,"~%dh %02dm %s",m/60,m%60,suffix);
 }
+// Intel DRM reports cumulative busy nanoseconds by engine class. Shared
+// descriptors refer to the same client, even when passed to another process.
+typedef struct { guint64 busy[5]; int capacity[5]; gint64 stamp; } BatteryGpuClient;
+static void battery_gpu_read(GTask *task,gpointer obj G_GNUC_UNUSED,
+                             gpointer data G_GNUC_UNUSED,GCancellable *cancel G_GNUC_UNUSED){
+    static const char *names[]={"render","copy","video","video-enhance","compute"};
+    GHashTable *seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+    g_autoptr(GDir) proc=g_dir_open("/proc",0,NULL);
+    const char *pid;
+    while(proc && (pid=g_dir_read_name(proc))){
+        if(!g_ascii_isdigit(*pid))continue;
+        char path[128];
+        g_snprintf(path,sizeof path,"/proc/%s/fd",pid);
+        g_autoptr(GDir) fds=g_dir_open(path,0,NULL);
+        const char *fd;
+        while(fds && (fd=g_dir_read_name(fds))){
+            char dest[64];
+            g_snprintf(path,sizeof path,"/proc/%s/fd/%s",pid,fd);
+            ssize_t n=readlink(path,dest,sizeof dest-1);
+            if(n<9 || memcmp(dest,"/dev/dri/",9))continue;
+            g_snprintf(path,sizeof path,"/proc/%s/fdinfo/%s",pid,fd);
+            FILE *fp=fopen(path,"re");
+            if(!fp)continue;
+            char buf[4096];
+            size_t len=fread(buf,1,sizeof buf-1,fp);
+            fclose(fp);buf[len]=0;
+            const char *driver=strstr(buf,"drm-driver:"),*dev=strstr(buf,"drm-pdev:");
+            const char *client=strstr(buf,"drm-client-id:");
+            char name[32],pci[32],key[72];
+            unsigned long long id;
+            if(!driver || sscanf(driver,"drm-driver: %31s",name)!=1 || strcmp(name,"i915") ||
+               !dev || sscanf(dev,"drm-pdev: %31s",pci)!=1 || !client ||
+               sscanf(client,"drm-client-id: %llu",&id)!=1)continue;
+            g_snprintf(key,sizeof key,"%s/%llu",pci,id);
+            if(g_hash_table_contains(seen,key))continue;
+            BatteryGpuClient *v=g_new0(BatteryGpuClient,1);
+            v->stamp=g_get_monotonic_time();
+            for(int i=0;i<5;i++){
+                char tag[64];
+                g_snprintf(tag,sizeof tag,"drm-engine-%s:",names[i]);
+                const char *p=strstr(buf,tag);
+                if(p)v->busy[i]=g_ascii_strtoull(p+strlen(tag),NULL,10);
+                g_snprintf(tag,sizeof tag,"drm-engine-capacity-%s:",names[i]);
+                p=strstr(buf,tag);
+                v->capacity[i]=p?MAX(1,atoi(p+strlen(tag))):1;
+            }
+            g_hash_table_insert(seen,g_strdup(key),v);
+        }
+    }
+    g_task_return_pointer(task,seen,(GDestroyNotify)g_hash_table_unref);
+}
+static void battery_gpu_done(GObject *obj G_GNUC_UNUSED,GAsyncResult *res,gpointer data){
+    BatteryStats *s=data;
+    s->gpu_pending=FALSE;
+    GHashTable *sample=g_task_propagate_pointer(G_TASK(res),NULL);
+    double load[5]={0},peak=0;
+    gboolean valid=FALSE;
+    GHashTableIter iter;
+    gpointer key,value;
+    g_hash_table_iter_init(&iter,sample);
+    while(s->gpu && g_hash_table_iter_next(&iter,&key,&value)){
+        BatteryGpuClient *v=value,*old=g_hash_table_lookup(s->gpu,key);
+        if(!old || v->stamp<=old->stamp)continue;
+        valid=TRUE;
+        for(int i=0;i<5;i++){
+            if(v->busy[i]<old->busy[i])continue;
+            load[i]+=(v->busy[i]-old->busy[i])/(1000.*(v->stamp-old->stamp)*v->capacity[i]);
+            peak=MAX(peak,load[i]);
+        }
+    }
+    g_clear_pointer(&s->gpu,g_hash_table_unref);
+    s->gpu=sample;
+    if(s->panel && !s->panel->closing){
+        if(valid)battery_percent(s,3,MIN(peak,1.));
+        else {s->target[3]=0;g_strlcpy(s->value[3],"—",48);}
+        bt_animate(s->panel);
+    }
+    battery_unref(s);
+}
 static gboolean battery_sample(gpointer data){
     BatteryStats *s=data;
     if(s->panel->closing)return G_SOURCE_CONTINUE;
@@ -128,6 +207,7 @@ static gboolean battery_sample(gpointer data){
     double progress=row_ease((now-s->animation)/150000.);
     for(int i=0;i<BAT_ROWS;i++){
         s->start[i]+=(s->target[i]-s->start[i])*progress;
+        if(i==3)continue;
         s->target[i]=0;g_strlcpy(s->value[i],"—",48);
     }
     battery_supply(s);
@@ -142,17 +222,11 @@ static gboolean battery_sample(gpointer data){
         }
         fclose(fp);
     }
-    // i915 RC6 residency measures sleep time, not individual engine load.
-    if(s->rc6){
-        FILE *gpu=fopen(s->rc6,"r");
-        unsigned long long idle;
-        if(gpu && fscanf(gpu,"%llu",&idle)==1){
-            gint64 stamp=g_get_monotonic_time();
-            if(s->gpu_stamp && stamp>s->gpu_stamp && idle>=s->gpu_idle)
-                battery_percent(s,3,CLAMP(1.-1000.*(idle-s->gpu_idle)/(stamp-s->gpu_stamp),0.,1.));
-            s->gpu_stamp=stamp;s->gpu_idle=idle;
-        }
-        if(gpu)fclose(gpu);
+    if(!s->gpu_pending){
+        s->gpu_pending=TRUE;s->refs++;
+        GTask *task=g_task_new(NULL,NULL,battery_gpu_done,s);
+        g_task_run_in_thread(task,battery_gpu_read);
+        g_object_unref(task);
     }
     g_autofree char *mem=NULL;
     if(g_file_get_contents("/proc/meminfo",&mem,NULL,NULL)){
@@ -177,7 +251,7 @@ static gboolean battery_sample(gpointer data){
     s->animation=now;
     BtPanel *p=s->panel;
     p->changed_at=now;
-    int height=BAT_HEIGHT-(s->direction>0?34:0);
+    int height=BAT_HEIGHT-(s->direction>=0?34:0);
     if(!s->timer)p->goal=p->height=p->initial=height;
     else if(!p->closing){
         if(p->goal!=height){p->initial=p->height;p->goal=height;p->resize=now;}
@@ -204,15 +278,6 @@ static void battery_start(BtPanel *p){
             s->battery=g_steal_pointer(&file);break;
         }
     }
-    g_autoptr(GDir) drm=g_dir_open("/sys/class/drm",0,NULL);
-    while(drm && (name=g_dir_read_name(drm))){
-        if(!g_str_has_prefix(name,"card") || strchr(name,'-'))continue;
-        g_autofree char *enable=g_build_filename("/sys/class/drm",name,"gt/gt0/rc6_enable",NULL),*flag=NULL;
-        if(g_file_get_contents(enable,&flag,NULL,NULL) && atoi(flag)>0){
-            s->rc6=g_build_filename("/sys/class/drm",name,"gt/gt0/rc6_residency_ms",NULL);
-            break;
-        }
-    }
     struct stat st;
     if(!stat("/",&st)){
         g_autofree char *dev=g_strdup_printf("/sys/dev/block/%u:%u",major(st.st_dev),minor(st.st_dev));
@@ -237,21 +302,14 @@ static void battery_body(BtPanel *p,cairo_t *cr,int h){
     BatteryStats *s=p->stats;
     int w=p->layer.width;
     g_autoptr(PangoLayout) l=pango_cairo_create_layout(cr);
-    gboolean charging=s->direction>0;
-    char title[80];
-    if(charging && s->value[1][0]!=0 && strcmp(s->value[1],"—"))
-        g_snprintf(title,sizeof title,"%s  ·  %s",s->status,s->value[1]);
-    else g_strlcpy(title,s->status,sizeof title);
-    int eta_width=battery_text_width(l,s->eta);
-    bt_label(cr,l,BT_TEXT,title,BT_INSET,17,w-2*BT_INSET-eta_width-6,BT_WHITE,TRUE);
-    bt_label(cr,l,BT_SMALL,s->eta,w-BT_INSET-eta_width,17,eta_width+3,BT_DIM,TRUE);
-    const char *names[]={"Battery health",s->direction>0?"Charging power":"Power draw","CPU","GPU awake","RAM","Disk activity","Root storage"};
+    gboolean skip_draw=s->direction>=0;
+    const char *names[]={"Battery health",s->direction>0?"Charging power":"Power draw","CPU","GPU usage","RAM","Disk activity","Root storage"};
     const unsigned colors[]={0xa6e3a1,0xf9e2af,0xfab387,0xf5c2e7,0xcba6f7,0x89b4fa,0x94e2d5};
     double progress=row_ease((g_get_monotonic_time()-s->animation)/150000.);
     cairo_save(cr);cairo_rectangle(cr,0,0,w,h-BT_FOOT);cairo_clip(cr);
     for(int i=0;i<BAT_ROWS;i++){
-        if(charging && i==1)continue;
-        int y=43+34*i-(i?14:0)-(charging && i?34:0);
+        if(skip_draw && i==1)continue;
+        int y=17+34*i-(i?14:0)-(skip_draw && i?34:0);
         double fraction=s->start[i]+(s->target[i]-s->start[i])*progress;
         bt_label(cr,l,BT_SMALL,names[i],BT_INSET,y,w/2-12,BT_DIM,TRUE);
         int tw=battery_text_width(l,s->value[i]);
@@ -268,6 +326,33 @@ static void battery_body(BtPanel *p,cairo_t *cr,int h){
     cairo_restore(cr);
     bt_rule(cr,w,h-BT_FOOT);
     int y=h-BT_FOOT/2;
+    int half=p->layer.anchor_width/2;
+    int left=w/2-half+CLAMP(-p->layer.shift,half+BT_EDGE-w/2,w/2-half-BT_FOOT-BT_EDGE);
+    int room=left-BT_INSET-5;
+    char footer[128],short_eta[32];
+    g_snprintf(footer,sizeof footer,"%s · %s",s->status,s->eta);
+    if(battery_text_width(l,footer)>room-2){
+        const char *brief="—";
+        if(s->eta[0]=='~'){
+            g_snprintf(short_eta,sizeof short_eta,"%c%s",s->direction>0?'+':'-',s->eta+1);
+            char *suffix=strstr(short_eta,s->direction>0?" to full":" left");
+            if(suffix)*suffix=0;
+            char *space=strchr(short_eta,' ');
+            if(space)memmove(space,space+1,strlen(space));
+            brief=short_eta;
+        }else if(!strcmp(s->eta,"Fully charged"))brief="Full";
+        else if(!strcmp(s->eta,"Plugged in"))brief="AC";
+        else if(s->direction>0)brief="Chg";
+        else if(s->direction<0)brief="Batt";
+        g_snprintf(footer,sizeof footer,"%s · %s",s->status,brief);
+        if(battery_text_width(l,footer)>room-2)
+            g_snprintf(footer,sizeof footer,"%s %s",s->status,brief);
+    }
+    bt_label(cr,l,BT_SMALL,footer,BT_INSET,y,room,BT_WHITE,TRUE);
+    if(s->direction>0 && strcmp(s->value[1],"—")){
+        int right=left+p->layer.anchor_width;
+        bt_label(cr,l,BT_SMALL,s->value[1],(right+w-BT_EDGE-22)/2,y,w-BT_EDGE-22-right-4,BT_DIM,FALSE);
+    }
     int cx=w-BT_EDGE-11;
     bt_box(cr,cx-11,y-11,22,22,11,0x313244);
     if(s->mode>=0 && !s->pending)bt_hit_add(p,cr,BAT_MODE,NULL,cx-13,y-13,26,26);

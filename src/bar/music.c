@@ -180,18 +180,18 @@ static void place_clock(Music *m) {
     gtk_widget_get_allocation(m->section[0],&l);
     gtk_widget_get_allocation(m->section[1],&c);
     gtk_widget_get_allocation(m->section[2],&r);
-    int space=r.x-l.x-l.width-c.width-36;
+    int space=r.x-l.x-l.width-c.width-72;
     if (space<0) return;
     int gap=MIN(8,space/2);
     int origin=m->shifted ? gtk_layer_get_margin(GTK_WINDOW(m->bar),LEFT) : 0;
     int span=m->shifted ? geometry(m).width : gtk_widget_get_allocated_width(m->bar);
     int center=(span-c.width+1)/2-origin;
-    int x=CLAMP(center,l.x+l.width+gap,r.x-c.width-36-gap);
+    int x=CLAMP(center,l.x+l.width+36+gap,r.x-c.width-36-gap);
     RowMotion *row=g_object_get_data(G_OBJECT(m->section[0]),"waybar-row-motion");
     if (row && row->tick) {
-        int end=CLAMP(center,l.x+row->target+gap,r.x-c.width-36-gap);
+        int end=CLAMP(center,l.x+row->target+36+gap,r.x-c.width-36-gap);
         int start=center+row->clock_from;
-        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+gap,r.x-c.width-36-gap);
+        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+36+gap,r.x-c.width-36-gap);
     }
     if (row) row->clock_offset=x-center;
     if (x!=c.x) {
@@ -205,6 +205,8 @@ static void place_clock(Music *m) {
         int bx=x+c.width+22+(m->shifted?origin:(screen.width-span)/2);
         int bottom=gtk_layer_get_margin(GTK_WINDOW(m->bar),BOTTOM);
         if(bx!=m->bell_x || bottom!=m->bell_bottom || screen.width!=m->bell_width || screen.height!=m->bell_height){
+            g_dbus_connection_emit_signal(m->bell_bus,NULL,"/org/waybar/Bell","org.waybar.Bell",
+                "Customize",g_variant_new("(iiii)",bx-c.width-44,bottom,screen.width,screen.height),NULL);
             m->bell_x=bx;m->bell_bottom=bottom;m->bell_width=screen.width;m->bell_height=screen.height;
             g_dbus_connection_emit_signal(m->bell_bus,NULL,"/org/waybar/Bell","org.waybar.Bell",
                 "Position",g_variant_new("(iiii)",bx,bottom,screen.width,screen.height),NULL);
@@ -320,7 +322,7 @@ static int music_room(Music *m,int screen) {
     if(!m->section[0] || !m->section[1] || !m->section[2]) return MAX(150,screen-32-m->main_width);
     gtk_widget_get_preferred_width(m->section[0],&fixed,NULL);
     gtk_widget_get_preferred_width(m->section[1],NULL,&clock);
-    clock+=36;
+    clock+=72;
     gtk_widget_get_preferred_width(m->section[2],NULL,&right);
     if(m->app_list) gtk_widget_get_preferred_width(m->app_list,NULL,&apps);
     /* Use the unscrolled list, never the current viewport size. Otherwise
@@ -872,6 +874,8 @@ static gboolean start(gpointer data) {
     g_signal_connect(m->window,"draw",G_CALLBACK(apply_card_blur),m);
     g_signal_connect(m->window,"unmap",G_CALLBACK(unmap_music),m);
     gtk_widget_show_all(m->reveal);
+    update_tones(m->bar,m);
+    g_signal_connect(m->bar,"style-updated",G_CALLBACK(update_tones),m);
     start_tray(m);
     compact_start(m);
     find_attach(m);

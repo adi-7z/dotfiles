@@ -71,6 +71,8 @@ class Center:
         self.bus.register_object(PATH,self.node.interfaces[0],self.method,None,None)
         self.bus.signal_subscribe('org.freedesktop.DBus','org.freedesktop.DBus','NameOwnerChanged',None,None,0,self.lost)
         self.bus.signal_subscribe(None,ANCHOR,'Position','/org/waybar/Bell',None,0,self.position)
+        self.bus.signal_subscribe(None,ANCHOR,'Palette','/org/waybar/Bell',None,0,self.palette_changed)
+        self.palette_changed()
         self.ui()
         self.reload()
         self.bus.emit_signal(None,'/org/waybar/Bell',ANCHOR,'Locate',None)
@@ -168,6 +170,11 @@ class Center:
             if value:v['remaining']-=now()-v['started']
             else:v['started']=now()
         self.refresh()
+    def palette_changed(self,*args):
+        import json
+        try:self.palette=json.loads((Path(__file__).resolve().parents[1]/'palette.json').read_text())
+        except (OSError,ValueError):self.palette={}
+        if hasattr(self,'win'):self.win.queue_draw()
     def ui(self):
         w=self.win=Gtk.Window()
         w.set_app_paintable(True)
@@ -286,7 +293,9 @@ class Center:
             key,app,title,body,icon,data,stamp,_=row
             pix=None
             try:
-                if data:
+                if app.casefold()=='blueman' and icon=='battery' and 'buds' in title.casefold():
+                    pix='earbuds'
+                elif data:
                     pix=GdkPixbuf.Pixbuf.new_from_stream_at_scale(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)),64,64,True,None)
                 elif icon and not icon.startswith(('/','file:')):
                     pix=Gtk.IconTheme.get_default().load_icon(icon,64,Gtk.IconLookupFlags.FORCE_SIZE)
@@ -424,6 +433,7 @@ class Center:
         c.set_operator(cairo.OPERATOR_CLEAR);c.paint();c.set_operator(cairo.OPERATOR_OVER)
         self.hits=[]
         def ink(col,a=1):
+            col=self.palette.get(col,col)
             c.set_source_rgba(*[int(col[i:i+2],16)/255 for i in (0,2,4)],a)
         def shape(x,y,width,height,r):
             r=min(r,width/2,height/2)
@@ -548,7 +558,21 @@ class Center:
                             fill.add_color_stop_rgba(stop,30/255,30/255,46/255,amount)
                         shape(2.5,yy+2.5,339,84,14);c.set_source(fill);c.fill()
                 box(2,yy+2,340,85,14,'1e1e2e',True)
-                if pix:
+                if pix=='earbuds':
+                    # Mirrored earbuds in the same blue as the Bluetooth control.
+                    c.save()
+                    c.translate(30,yy+31)
+                    box(-16,-16,32,32,16,'89b4fa')
+                    for side in (-1,1):
+                        c.save();c.scale(side,1)
+                        ink('1e1e2e')
+                        shape(5,-5,3.5,14,1.75);c.fill()
+                        shape(1,-8,9.5,9,4.25);c.fill()
+                        ink('89b4fa')
+                        shape(2.8,-5.5,1.6,4,0.8);c.fill()
+                        c.restore()
+                    c.restore()
+                elif pix:
                     c.save();shape(14,yy+15,32,32,9);c.clip()
                     c.translate(14,yy+15);c.scale(32/pix.get_width(),32/pix.get_height())
                     Gdk.cairo_set_source_pixbuf(c,pix,0,0);c.paint();c.restore()

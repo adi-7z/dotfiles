@@ -93,6 +93,7 @@ layout {
 
 spawn-at-startup "/usr/bin/timeout" "22" "@HOME@/.local/libexec/login-fade" "--restore"
 spawn-at-startup "waybar"
+spawn-sh-at-startup "exec ~/.config/waybar/scripts/customize.py"
 spawn-sh-at-startup "if test -f ~/Pictures/wall.png; then exec swaybg -i ~/Pictures/wall.png -m fill; else exec swaybg -c '#1e1e2e'; fi"
 spawn-at-startup "/usr/lib/soteria-polkit/soteria"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
@@ -132,7 +133,7 @@ layer-rule {
 
 // Keep the client-defined rounded mask and blur the windows behind it.
 layer-rule {
-    match namespace="^bar-(controls|search|notifications)$"
+    match namespace="^bar-(controls|search|notifications|appearance|tray-menu)$"
     background-effect { xray false; }
 }
 
