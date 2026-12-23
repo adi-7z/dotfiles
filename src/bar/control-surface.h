@@ -88,7 +88,7 @@ static void panel_glass(PanelSurface *f,int x,int y,int w,int h){
 // Shared Mocha glass. Slightly deepen the tint behind the footer controls.
 static void panel_tint(cairo_t *cr,int bottom,gboolean glass,double progress){
     cairo_pattern_t *bg=cairo_pattern_create_linear(0,bottom-38,0,bottom-26);
-    double body=glass?.69:.96,footer=glass?.74:.97;
+    double body=glass?menu_alpha:.96,footer=glass?MIN(1.,menu_alpha+.05):.97;
     cairo_pattern_add_color_stop_rgba(bg,0,30./255,30./255,46./255,.585+(body-.585)*progress);
     cairo_pattern_add_color_stop_rgba(bg,1,30./255,30./255,46./255,.585+(footer-.585)*progress);
     cairo_set_source(cr,bg);

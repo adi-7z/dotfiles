@@ -1,6 +1,6 @@
 /* NetworkManager is subscribed only while the control is expanded. */
 #include <NetworkManager.h>
-enum { W_JOIN=200,W_SCAN,W_LEAVE,W_SUBMIT,W_SETTINGS,W_FIELD,W_NEW };
+enum { W_JOIN=200,W_SCAN,W_LEAVE,W_SUBMIT,W_SETTINGS,W_FIELD,W_NEW,W_PORTAL,W_SHOW,W_FORGET,W_DELETE,W_INFO };
 typedef enum { WIFI_OPEN,WIFI_PSK,WIFI_SAE,WIFI_OWE,WIFI_ADVANCED } WifiAuth;
 typedef struct {
     char *id,*name;
@@ -20,7 +20,13 @@ struct Wifi {
     GPtrArray *rows;
     const char *message;
     int refs,busy;
-    guint refresh,scan_timeout;
+    guint refresh,scan_timeout,sample,hide;
+    NMAccessPoint *details;
+    GSubprocess *probe;
+    gint64 stamp;
+    guint64 bytes[2];
+    char rate[80],latency[32];
+    gboolean revealed,forget;
     gboolean ready,powered,password,scanning;
 };
 static void wifi_settings(void){
@@ -59,7 +65,110 @@ static WifiAuth wifi_auth(NMAccessPoint *ap){
     if(flags&(NM_802_11_AP_SEC_KEY_MGMT_OWE|NM_802_11_AP_SEC_KEY_MGMT_OWE_TM))return WIFI_OWE;
     return flags || (nm_access_point_get_flags(ap)&NM_802_11_AP_FLAGS_PRIVACY)?WIFI_ADVANCED:WIFI_OPEN;
 }
+static const char *wifi_security(WifiRow *r){
+    guint f=nm_access_point_get_rsn_flags(r->ap);
+    if(r->auth==WIFI_OPEN)return "Open";
+    if(r->auth==WIFI_OWE)return "Enhanced Open";
+    if(f&NM_802_11_AP_SEC_KEY_MGMT_EAP_SUITE_B_192)return "WPA3 Enterprise";
+    if(f&NM_802_11_AP_SEC_KEY_MGMT_SAE)
+        return f&NM_802_11_AP_SEC_KEY_MGMT_PSK?"WPA2 / WPA3":"WPA3 Personal";
+    if(f&NM_802_11_AP_SEC_KEY_MGMT_802_1X)return "WPA2 Enterprise";
+    if(f&NM_802_11_AP_SEC_KEY_MGMT_PSK)return "WPA2 Personal";
+    if(nm_access_point_get_wpa_flags(r->ap))return r->auth==WIFI_PSK?"WPA Personal":"WPA Enterprise";
+    return "Legacy / WEP";
+}
+static NMConnectivityState wifi_state(Wifi *s){
+    NMDevice *dev=NM_DEVICE(s->device);
+    NMConnectivityState v4=nm_device_get_connectivity(dev,AF_INET);
+    NMConnectivityState v6=nm_device_get_connectivity(dev,AF_INET6);
+    if(v4==NM_CONNECTIVITY_PORTAL || v6==NM_CONNECTIVITY_PORTAL)return NM_CONNECTIVITY_PORTAL;
+    if(v4==NM_CONNECTIVITY_FULL || v6==NM_CONNECTIVITY_FULL)return NM_CONNECTIVITY_FULL;
+    if(v4==NM_CONNECTIVITY_LIMITED || v6==NM_CONNECTIVITY_LIMITED)return NM_CONNECTIVITY_LIMITED;
+    return nm_client_get_connectivity(s->client);
+}
+static const char *wifi_status(Wifi *s,WifiRow *r){
+    if(!r->active)return r->profile?"Saved":"Available";
+    switch(wifi_state(s)){
+    case NM_CONNECTIVITY_PORTAL:return "Open Portal";
+    case NM_CONNECTIVITY_NONE:case NM_CONNECTIVITY_LIMITED:return "No internet";
+    case NM_CONNECTIVITY_FULL:return r->auth==WIFI_OPEN?"Open":"Secured";
+    default:return "Connected";
+    }
+}
+static gboolean wifi_hide(gpointer data){
+    Wifi *s=data;
+    if(s->hide)g_source_remove(s->hide);
+    s->hide=0;
+    if(s->revealed){
+        s->revealed=FALSE;
+        gtk_entry_set_text(GTK_ENTRY(s->entry),"");
+        g_clear_pointer(&s->panel->frame,cairo_pattern_destroy);
+        g_clear_pointer(&s->panel->outgoing,cairo_pattern_destroy);
+        bt_animate(s->panel);
+    }
+    return G_SOURCE_REMOVE;
+}
+static void wifi_stop_rates(Wifi *s){
+    if(s->sample)g_source_remove(s->sample);
+    s->sample=0;s->stamp=0;s->rate[0]=0;
+}
+static void wifi_stop_details(Wifi *s){
+    wifi_hide(s);
+    s->latency[0]=0;
+    s->forget=FALSE;
+    g_clear_object(&s->probe);
+    g_clear_object(&s->details);
+}
+static void wifi_pinged(GObject *o,GAsyncResult *res,gpointer data){
+    Wifi *s=data;
+    g_autofree char *out=NULL;
+    gboolean ok=g_subprocess_communicate_utf8_finish(G_SUBPROCESS(o),res,&out,NULL,NULL);
+    if(s->panel && s->probe==G_SUBPROCESS(o)){
+        const char *ms=ok && out?strstr(out,"time="):NULL;
+        if(ms)g_snprintf(s->latency,sizeof s->latency,"%.1f ms",g_ascii_strtod(ms+5,NULL));
+        g_clear_object(&s->probe);bt_animate(s->panel);
+    }
+    wifi_unref(s);
+}
+static gboolean wifi_sample(gpointer data){
+    Wifi *s=data;
+    if(!s->panel || s->panel->closing)return G_SOURCE_CONTINUE;
+    const char *iface=nm_device_get_iface(NM_DEVICE(s->device));
+    if(!iface)return G_SOURCE_CONTINUE;
+    gint64 now=g_get_monotonic_time();
+    char speed[2][24];
+    for(int i=0;i<2;i++){
+        g_autofree char *path=g_build_filename("/sys/class/net",iface,"statistics",i?"tx_bytes":"rx_bytes",NULL);
+        g_autofree char *raw=NULL;
+        if(!g_file_get_contents(path,&raw,NULL,NULL))return G_SOURCE_CONTINUE;
+        guint64 n=g_ascii_strtoull(raw,NULL,10);
+        double rate=s->stamp && now>s->stamp && n>=s->bytes[i]?1000.*(n-s->bytes[i])/(now-s->stamp):0.;
+        g_snprintf(speed[i],24,rate>=1000?"%.1f MB/s":"%.0f KB/s",rate>=1000?rate/1000:rate);
+        s->bytes[i]=n;
+    }
+    if(s->stamp)g_snprintf(s->rate,sizeof s->rate,"↓ %s   ↑ %s",speed[0],speed[1]);
+    s->stamp=now;
+    bt_animate(s->panel);
+    return G_SOURCE_CONTINUE;
+}
+static void wifi_details(Wifi *s,WifiRow *r){
+    NMAccessPoint *ap=r && r->active && !s->password?r->ap:NULL;
+    if(ap==s->details)return;
+    wifi_stop_details(s);
+    if(!ap)return;
+    s->details=g_object_ref(ap);
+
+    NMIPConfig *ip=nm_device_get_ip4_config(NM_DEVICE(s->device));
+    const char *gateway=ip?nm_ip_config_get_gateway(ip):NULL;
+    if(!gateway || !g_hostname_is_ip_address(gateway))return;
+    g_autoptr(GSubprocessLauncher) launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_SILENCE);
+    g_subprocess_launcher_setenv(launcher,"LC_ALL","C",TRUE);
+    s->probe=g_subprocess_launcher_spawn(launcher,NULL,"ping","-n","-c","1","-W","1","-I",
+        nm_device_get_iface(NM_DEVICE(s->device)),gateway,NULL);
+    if(s->probe)g_subprocess_communicate_utf8_async(s->probe,NULL,s->cancel,wifi_pinged,wifi_ref(s));
+}
 static void wifi_back(Wifi *s){
+    wifi_stop_details(s);
     s->password=FALSE;
     gtk_entry_set_text(GTK_ENTRY(s->entry),"");
     gtk_widget_hide(s->entry);
@@ -73,9 +182,19 @@ static void wifi_layout(Wifi *s){
     BtPanel *p=s->panel;
     if(!p)return;
     if(p->selected && !wifi_row(s,p->selected))wifi_back(s);
+    WifiRow *detail=wifi_row(s,p->selected);
+    wifi_details(s,detail);
+    gboolean connected=s->powered && s->device &&
+        nm_device_get_state(NM_DEVICE(s->device))==NM_DEVICE_STATE_ACTIVATED;
+    if(!connected || (detail && (!detail->active || s->password))){
+        wifi_stop_rates(s);
+    }else if(!s->sample){
+        wifi_sample(s);
+        s->sample=g_timeout_add(1000,wifi_sample,s);
+    }
     p->candidates=s->rows->len;
     p->rows=CLAMP(p->candidates,1,MIN(7,(p->layer.bottom-170)/BT_ROW));
-    panel_resize(p,s->password?142:p->selected?116:!s->powered?75:30+BT_FOOT+p->rows*BT_ROW,s->powered);
+    panel_resize(p,s->password?142:detail?(detail->active?186:128)+(s->revealed?46:0):!s->powered?75:30+BT_FOOT+p->rows*BT_ROW,s->powered);
 }
 static gboolean wifi_reload(gpointer data);
 static void wifi_queue(Wifi *s){
@@ -103,7 +222,7 @@ static gboolean wifi_reload(gpointer data){
         g_set_object(&s->device,dev);
         if(dev){
             const char *events[]={"notify::access-points","notify::active-access-point",
-                "notify::state","notify::available-connections",NULL};
+                "notify::state","notify::ip4-connectivity","notify::ip6-connectivity","notify::available-connections",NULL};
             for(int j=0;events[j];j++)g_signal_connect_swapped(dev,events[j],G_CALLBACK(wifi_queue),s);
             g_signal_connect_swapped(dev,"notify::last-scan",G_CALLBACK(wifi_scan_end),s);
         }
@@ -136,6 +255,11 @@ static gboolean wifi_reload(gpointer data){
             }
             g_set_object(&r->ap,ap);r->strength=strength;r->active=active;
             g_clear_object(&r->profile);
+            NMActiveConnection *ac=active?nm_device_get_active_connection(NM_DEVICE(dev)):NULL;
+            if(ac && nm_active_connection_get_connection(ac)){
+                r->profile=g_object_ref(NM_CONNECTION(nm_active_connection_get_connection(ac)));
+                continue;
+            }
             for(guint j=0;j<profiles->len;j++){
                 NMConnection *c=profiles->pdata[j];
                 if(nm_access_point_connection_valid(ap,c)){r->profile=g_object_ref(c);break;}
@@ -152,7 +276,7 @@ static void wifi_ready(GObject *o G_GNUC_UNUSED,GAsyncResult *result,gpointer da
         s->ready=TRUE;
         if(s->client){
             const char *events[]={"notify::devices","notify::wireless-enabled",
-                "notify::wireless-hardware-enabled","notify::connections",NULL};
+                "notify::wireless-hardware-enabled","notify::connectivity","notify::connections",NULL};
             for(int i=0;events[i];i++)g_signal_connect_swapped(s->client,events[i],G_CALLBACK(wifi_queue),s);
             wifi_reload(s);
         }else wifi_layout(s);
@@ -178,6 +302,8 @@ static void wifi_start(BtPanel *p){
 }
 static void wifi_end(BtPanel *p){
     Wifi *s=p->wifi;
+    wifi_stop_rates(s);
+    wifi_stop_details(s);
     if(s->refresh)g_source_remove(s->refresh);
     if(s->scan_timeout)g_source_remove(s->scan_timeout);
     if(s->client)g_signal_handlers_disconnect_by_data(s->client,s);
@@ -203,6 +329,7 @@ static void wifi_done(GObject *obj,GAsyncResult *res,gpointer data){
     gboolean ok=FALSE;
     NMActiveConnection *ac=NULL;
     switch(s->busy){
+    case W_DELETE:ok=nm_remote_connection_delete_finish(NM_REMOTE_CONNECTION(obj),res,NULL);break;
     case W_SCAN:ok=nm_device_wifi_request_scan_finish(NM_DEVICE_WIFI(obj),res,NULL);break;
     case W_LEAVE:ok=nm_device_disconnect_finish(NM_DEVICE(obj),res,NULL);break;
     case BT_POWER:ok=nm_client_dbus_set_property_finish(NM_CLIENT(obj),res,NULL);break;
@@ -215,14 +342,15 @@ static void wifi_done(GObject *obj,GAsyncResult *res,gpointer data){
             g_signal_connect_swapped(s->joining,"notify::state",G_CALLBACK(wifi_join_state),s);
             wifi_join_state(s);
         }else{
-            if(!ok)s->message=s->busy==W_SCAN?"Scan unavailable. Try again shortly.":
+            if(!ok)s->message=s->busy==W_DELETE?"Couldn’t forget network":s->busy==W_SCAN?"Scan unavailable. Try again shortly.":
                 s->busy==BT_POWER?"Couldn’t change Wi-Fi power":
                 s->busy==W_LEAVE?"Couldn’t disconnect":"Couldn’t connect. Try again.";
             if(s->busy==W_SCAN){
                 if(ok && s->scanning)s->scan_timeout=g_timeout_add_seconds(10,wifi_scan_timeout,s);
                 if(!ok)wifi_scan_end(s);
             }
-            if(ok && s->busy==W_LEAVE)wifi_back(s);
+            if(ok && s->busy==W_LEAVE)wifi_stop_details(s);
+            if(ok && s->busy==W_DELETE)wifi_back(s);
             s->busy=0;
         }
         wifi_queue(s);
@@ -248,6 +376,33 @@ static NMConnection *wifi_connection(GBytes *ssid,WifiAuth auth,const char *pass
     }
     return c;
 }
+static gboolean wifi_hide_timeout(gpointer data){
+    Wifi *s=data;s->hide=0;wifi_hide(s);wifi_layout(s);return G_SOURCE_REMOVE;
+}
+static void wifi_secret(GObject *o,GAsyncResult *res,gpointer data){
+    Wifi *s=data;
+    g_autoptr(GVariant) settings=nm_remote_connection_get_secrets_finish(NM_REMOTE_CONNECTION(o),res,NULL);
+    if(s->panel){
+        s->busy=0;
+        WifiRow *r=wifi_row(s,s->panel->selected);
+        if(r && G_OBJECT(r->profile)==o && !s->panel->closing){
+            g_autoptr(GVariant) sec=settings?g_variant_lookup_value(settings,NM_SETTING_WIRELESS_SECURITY_SETTING_NAME,G_VARIANT_TYPE_VARDICT):NULL;
+            const char *psk=NULL;
+            if(sec && g_variant_lookup(sec,"psk","&s",&psk)){
+                gtk_entry_set_text(GTK_ENTRY(s->entry),psk);s->revealed=TRUE;
+                s->hide=g_timeout_add_seconds(15,wifi_hide_timeout,s);
+            }else s->message="Password unavailable";
+        }
+        wifi_layout(s);
+    }
+    wifi_unref(s);
+}
+static void wifi_portal(BtPanel *p){
+    const char *uri=nm_client_connectivity_check_get_uri(p->wifi->client);
+    if(!uri || !g_str_has_prefix(uri,"http://"))uri="http://neverssl.com/";
+    g_app_info_launch_default_for_uri_async(uri,NULL,NULL,NULL,NULL);
+    bt_move(p,TRUE);
+}
 static void wifi_action(BtPanel *p,int action,const char *path){
     Wifi *s=p->wifi;
     WifiRow *r=wifi_row(s,path);
@@ -266,9 +421,24 @@ static void wifi_action(BtPanel *p,int action,const char *path){
         s->busy=W_SCAN;s->scanning=TRUE;
         nm_device_wifi_request_scan_async(s->device,s->cancel,wifi_done,wifi_ref(s));
     }else if(r){
-        if(action==B_DETAILS){
+        if(action==W_PORTAL && r->active && wifi_state(s)==NM_CONNECTIVITY_PORTAL){
+            wifi_portal(p);return;
+        }else if(action==W_SHOW && NM_IS_REMOTE_CONNECTION(r->profile)){
+            s->forget=FALSE;
+            if(s->revealed)wifi_hide(s);
+            else{
+                s->busy=W_SHOW;
+                nm_remote_connection_get_secrets_async(NM_REMOTE_CONNECTION(r->profile),
+                    NM_SETTING_WIRELESS_SECURITY_SETTING_NAME,s->cancel,wifi_secret,wifi_ref(s));
+            }
+        }else if(action==W_FORGET && r->profile){
+            wifi_hide(s);s->forget=TRUE;
+        }else if(action==W_DELETE && s->forget && NM_IS_REMOTE_CONNECTION(r->profile)){
+            s->busy=W_DELETE;s->forget=FALSE;
+            nm_remote_connection_delete_async(NM_REMOTE_CONNECTION(r->profile),s->cancel,wifi_done,wifi_ref(s));
+        }else if(action==B_DETAILS || action==W_INFO){
             g_free(p->selected);p->selected=g_strdup(r->id);
-        }else if(r->active && (action==W_JOIN || action==W_LEAVE)){
+        }else if(r->active && action==W_LEAVE){
             s->busy=W_LEAVE;
             nm_device_disconnect_async(NM_DEVICE(s->device),s->cancel,wifi_done,wifi_ref(s));
         }else if(!r->active && (action==W_JOIN || action==W_SUBMIT)){
@@ -315,9 +485,10 @@ static gboolean wifi_key(BtPanel *p,GdkEventKey *e){
     return FALSE;
 }
 static void wifi_draw_row(BtPanel *p,cairo_t *cr,PangoLayout *l,WifiRow *r,int y,gboolean detail){
-    int w=p->layer.width,cx=BT_EDGE+BT_RADIUS;
+    int w=p->layer.width,cx=BT_EDGE+WIFI_RADIUS;
     if(!detail && !p->wifi->busy){
-        bt_hit_add(p,cr,W_JOIN,r->id,BT_EDGE,y-BT_ROW/2,w-36-BT_EDGE,BT_ROW);
+        int action=r->active?(wifi_state(p->wifi)==NM_CONNECTIVITY_PORTAL?W_PORTAL:W_INFO):W_JOIN;
+        bt_hit_add(p,cr,action,r->id,BT_EDGE,y-BT_ROW/2,w-36-BT_EDGE,BT_ROW);
         bt_hit_add(p,cr,B_DETAILS,r->id,w-35,y-16,30,32);
     }
     const char *icons[]={"󰤯","󰤟","󰤢","󰤥","󰤨"};
@@ -326,7 +497,7 @@ static void wifi_draw_row(BtPanel *p,cairo_t *cr,PangoLayout *l,WifiRow *r,int y
     int right=w-(detail?16:44);
     if(!detail){
         panel_info(cr,w,y);
-        if(r->active)bt_label(cr,l,BT_SMALL,"Disconnect",right-30,y,70,BT_BLUE,FALSE);
+        if(r->active)bt_label(cr,l,BT_SMALL,wifi_status(p->wifi,r),right-30,y,75,BT_BLUE,FALSE);
         else if(r->auth==WIFI_PSK || r->auth==WIFI_SAE || r->auth==WIFI_ADVANCED)
             bt_label(cr,l,"JetBrainsMonoNL Nerd Font Propo 12px","",right-6,y,16,BT_DIM,FALSE);
         else bt_label(cr,l,BT_SMALL,r->auth==WIFI_OPEN?"Open":"OWE",right-15,y,38,BT_DIM,FALSE);
@@ -365,19 +536,52 @@ static void wifi_body(BtPanel *p,cairo_t *cr,int h){
             if(!s->busy)bt_box(cr,19+8*(pos-first),74,1.5,16,.75,BT_BLUE);
             if(!count)bt_label(cr,l,BT_TEXT,s->busy?"Joining…":"Password",25,82,w-48,BT_DIM,TRUE);
         }else{
-            const char *types[]={"Open","WPA Personal","WPA3 Personal","Enhanced Open","Advanced"};
-            g_autofree char *line=g_strdup_printf("%s  ·  %u MHz  ·  %d%%",types[r->auth],
-                nm_access_point_get_frequency(r->ap),r->strength);
-            bt_label(cr,l,BT_SMALL,line,14,46,w-28,BT_DIM,TRUE);
-            bt_label(cr,l,BT_SMALL,status?status:r->active?"Connected":r->profile?"Saved":"Available",
-                14,68,w-28,s->message?BT_PINK:BT_WHITE,TRUE);
+            char signal[44];
+            g_snprintf(signal,sizeof signal,"%u MHz  ·  %d%%",nm_access_point_get_frequency(r->ap),r->strength);
+            const char *labels[]={"Security","Signal","Throughput","Router latency"};
+            const char *values[]={wifi_security(r),signal,*s->rate?s->rate:"—",*s->latency?s->latency:"—"};
+            for(int j=0;j<(r->active?4:2);j++){
+                int line=49+23*j;
+                bt_label(cr,l,BT_SMALL,labels[j],BT_INSET,line,95,BT_DIM,TRUE);
+                card_font(l,BT_SMALL);pango_layout_set_width(l,-1);pango_layout_set_text(l,values[j],-1);
+                int tw;pango_layout_get_pixel_size(l,&tw,NULL);tw=MIN(tw,w-118);
+                bt_label(cr,l,BT_SMALL,values[j],w-BT_INSET-tw,line,tw+2,BT_WHITE,TRUE);
+            }
+            int info=r->active?141:85;
+            gboolean portal=r->active && wifi_state(s)==NM_CONNECTIVITY_PORTAL;
+            const char *hint=s->forget?"Forget this saved network?":status?status:wifi_status(s,r);
+            if(!status && !s->forget){
+                switch(p->hover_action){
+                case W_JOIN:hint="Connect";break;
+                case W_LEAVE:hint="Disconnect";break;
+                case W_SHOW:hint=s->revealed?"Hide password":"Show password";break;
+                case W_FORGET:hint="Forget network";break;
+                }
+                if(portal)bt_hit_add(p,cr,W_PORTAL,r->id,7,info-11,90,22);
+            }
+            bt_label(cr,l,BT_SMALL,hint,BT_INSET,info,w-26,s->forget||s->message?BT_PINK:portal?BT_BLUE:BT_DIM,TRUE);
+            if(s->revealed){
+                card_font(l,BT_SMALL);
+                pango_layout_set_width(l,(w-26)*PANGO_SCALE);
+                pango_layout_set_wrap(l,PANGO_WRAP_CHAR);
+                pango_layout_set_ellipsize(l,PANGO_ELLIPSIZE_NONE);
+                pango_layout_set_alignment(l,PANGO_ALIGN_LEFT);
+                pango_layout_set_text(l,gtk_entry_get_text(GTK_ENTRY(s->entry)),-1);
+                card_ink(cr,BT_WHITE);cairo_move_to(cr,BT_INSET,info+12);pango_cairo_show_layout(cr,l);
+                pango_layout_set_text(l,"",0);
+            }
         }
     }else if(!s->powered){
         bt_label(cr,l,BT_TEXT,status?status:!s->ready?"Loading networks…":!s->device?"Wi-Fi unavailable":
             !nm_client_wireless_hardware_get_enabled(s->client)?"Wi-Fi hardware disabled":"Wi-Fi is off",
             w/2,24,w-24,BT_DIM,FALSE);
     }else{
-        bt_label(cr,l,BT_SMALL,status?status:"Wi-Fi Networks",15,17,w-28,s->message?BT_PINK:BT_DIM,TRUE);
+        if(s->sample && !status){
+            bt_label(cr,l,BT_SMALL,*s->rate?s->rate:"↓ —   ↑ —",BT_INSET,17,w-110,BT_WHITE,TRUE);
+            bt_label(cr,l,BT_SMALL,"Wi-Fi Networks",w-55,17,84,BT_DIM,FALSE);
+        }else{
+            bt_label(cr,l,BT_SMALL,status?status:"Wi-Fi Networks",BT_INSET,17,w-26,s->message?BT_PINK:BT_DIM,TRUE);
+        }
         int span=p->rows*BT_ROW;
         cairo_save(cr);cairo_rectangle(cr,0,30,w,span);cairo_clip(cr);
         if(!p->candidates)bt_label(cr,l,BT_TEXT,s->scanning?"Scanning…":"No networks found",w/2,BT_FIRST,w-28,BT_DIM,FALSE);
@@ -393,19 +597,21 @@ static void wifi_body(BtPanel *p,cairo_t *cr,int h){
     if(r){
         bt_tool(p,cr,l,h,0,B_BACK,NULL,"",BT_WHITE);
         gboolean advanced=!r->profile && r->auth==WIFI_ADVANCED;
-        int action=s->password?W_SUBMIT:r->active?W_LEAVE:advanced?W_SETTINGS:W_JOIN;
-        const char *label=s->password?"Join":r->active?"Disconnect":advanced?"Settings":"Connect";
-        int size=MIN(w/2-55,76);
-        if(!s->busy)bt_hit_add(p,cr,action,r->id,31,y-13,size,26);
-        bt_label(cr,l,BT_TEXT,label,31+size/2,y,size-4,s->busy?BT_DIM:BT_BLUE,FALSE);
-        if(s->password)bt_hit_add(p,cr,W_FIELD,NULL,8,65,w-16,34);
+        if(s->password || advanced || s->forget){
+            int action=s->password?W_SUBMIT:s->forget?W_DELETE:W_SETTINGS;
+            const char *label=s->password?"Join":s->forget?"Forget":"Settings";
+            if(!s->busy)bt_hit_add(p,cr,action,r->id,31,y-13,76,26);
+            bt_label(cr,l,BT_TEXT,label,69,y,72,s->busy?BT_DIM:s->forget?BT_PINK:BT_BLUE,FALSE);
+            if(s->password)bt_hit_add(p,cr,W_FIELD,NULL,8,65,w-16,34);
+        }else{
+            gboolean saved=NM_IS_REMOTE_CONNECTION(r->profile);
+            gboolean show=saved && (r->auth==WIFI_PSK || r->auth==WIFI_SAE);
+            bt_tool(p,cr,l,h,1,s->busy?0:r->active?W_LEAVE:W_JOIN,r->id,r->active?"":"",s->busy?BT_DIM:BT_BLUE);
+            if(show)bt_tool(p,cr,l,h,2,s->busy?0:W_SHOW,r->id,s->revealed?"":"",BT_BLUE);
+            if(saved)bt_tool(p,cr,l,h,show?3:2,s->busy?0:W_FORGET,r->id,"",BT_PINK);
+        }
     }else if(s->powered){
-        const char *label=s->scanning?"Scanning…":"Scan";
-        card_font(l,BT_SMALL);pango_layout_set_width(l,-1);pango_layout_set_text(l,label,-1);
-        int text_width;pango_layout_get_pixel_size(l,&text_width,NULL);
-        int width=MIN(w/2-30,text_width+36);
-        if(!s->busy && !s->scanning)bt_hit_add(p,cr,W_SCAN,NULL,BT_EDGE,y-13,width,26);
-        bt_label(cr,l,BT_ICON,"",BT_EDGE+14,y,22,s->scanning?BT_DIM:BT_BLUE,FALSE);
-        bt_label(cr,l,BT_SMALL,label,BT_EDGE+26,y,width-32,BT_DIM,TRUE);
+        if(!s->busy && !s->scanning)bt_hit_add(p,cr,W_SCAN,NULL,1,y-13,26,26);
+        bt_label(cr,l,"JetBrainsMonoNL Nerd Font Propo 14px","󰑓",14,y,22,s->scanning?BT_DIM:BT_BLUE,FALSE);
     }else bt_tool(p,cr,l,h,0,W_SETTINGS,NULL,"",BT_BLUE);
 }

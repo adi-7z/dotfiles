@@ -10,10 +10,8 @@ echo original >"$HOME/.config/kitty/kitty.conf"
 grep -qx original "$HOME/.config/kitty/kitty.conf"
 ./dot apply kitty shell
 echo edited >>"$HOME/.bashrc"
-if ./dot undo 2>"$tmp/errors"; then exit 1; fi
-grep -q 'Edited since install' "$tmp/errors"
-cp modules/shell/.bashrc "$HOME/.bashrc"
 ./dot undo
+grep -qx edited "$HOME"/.local/state/niri-dotfiles/*/before-undo/.bashrc
 test ! -e "$HOME/.bashrc"
 grep -qx original "$HOME/.config/kitty/kitty.conf"
 ./dot apply all --backlight amdgpu_bl1 --width 1100

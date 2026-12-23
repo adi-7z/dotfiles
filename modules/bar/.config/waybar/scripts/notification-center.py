@@ -48,11 +48,13 @@ class Center:
         self.db.execute('create table if not exists alerts(id integer primary key autoincrement,app,title,body,icon,image,stamp,unread)')
         self.db.execute('create index if not exists recent on alerts(stamp desc,id desc)')
         self.db.execute('create index if not exists unseen on alerts(unread)')
+        self.db.execute('create table if not exists sources(id integer primary key,desktop text)')
+        self.db.execute('create trigger if not exists drop_source after delete on alerts begin delete from sources where id=old.id; end')
         self.live={}
         self.preview=[]
         self.history=self.hover=False
         self.rows=[]
-        self.scroll=0
+        self.scroll=self.scroll_goal=0
         self.timer=self.tick=0
         self.fade_key=self.fade_mask=None
         self.clear_frame=self.last_frame=None
@@ -71,6 +73,8 @@ class Center:
         self.bus.register_object(PATH,self.node.interfaces[0],self.method,None,None)
         self.bus.signal_subscribe('org.freedesktop.DBus','org.freedesktop.DBus','NameOwnerChanged',None,None,0,self.lost)
         self.bus.signal_subscribe(None,ANCHOR,'Position','/org/waybar/Bell',None,0,self.position)
+        self.bus.signal_subscribe(None,ANCHOR,'Palette','/org/waybar/Bell',None,0,self.palette_changed)
+        self.palette_changed()
         self.ui()
         self.reload()
         self.bus.emit_signal(None,'/org/waybar/Bell',ANCHOR,'Locate',None)
@@ -121,6 +125,8 @@ class Center:
         with self.db:
             key=self.db.execute('insert or replace into alerts values(?,?,?,?,?,?,?,?)',
                 (key,app,title,body,icon,image,time.time(),int(not self.history))).lastrowid
+            entry=hints.get('desktop-entry','')
+            self.db.execute('insert or replace into sources values(?,?)',(key,entry if isinstance(entry,str) else ''))
         duration={0:5,1:7,2:10}.get(hints.get('urgency'),7)
         if app.lower()=='blueman' and 'Pairing request' in body:timeout=45000
         self.live[key]=dict(owner=sender,actions=dict(zip(actions[::2],actions[1::2])),
@@ -138,6 +144,43 @@ class Center:
         if reason==2 and delete:
             with self.db:self.db.execute('delete from alerts where id=?',(key,))
         if update:self.refresh()
+    def open_card(self,key):
+        item=self.live.get(key)
+        if item and 'default' in item['actions'] and (not item['end'] or now()<item['end']):
+            self.bus.emit_signal(None,PATH,NAME,'ActionInvoked',GLib.Variant('(us)',(key,'default')))
+        else:
+            row=self.db.execute('select app,desktop from alerts left join sources using(id) where id=?',(key,)).fetchone()
+            if not row:return
+            self.open_source(*row)
+        self.dismiss(key)
+        if self.history:self.toggle()
+    @staticmethod
+    def open_source(app,desktop):
+        import json,subprocess
+        # Only activate installed apps or existing windows. Never execute notification text.
+        def ident(value):return (value or '').casefold().removesuffix('.desktop')
+        target=ident(desktop)
+        name=ident(app)
+        infos=[a for a in Gio.AppInfo.get_all() if a.get_id() and not a.get_nodisplay()]
+        info=next((a for a in infos if target and ident(a.get_id())==target),None)
+        if not info:
+            info=next((a for a in infos if name and name in (ident(a.get_name()),ident(a.get_id()))),None)
+        ids={target,name}
+        if info:
+            ids.add(ident(info.get_id()))
+            ids.add(ident(info.get_startup_wm_class()))
+        ids.discard('')
+        try:
+            windows=json.loads(subprocess.check_output(['niri','msg','-j','windows'],timeout=.25))
+            matches=[w for w in windows if ident(w.get('app_id')) in ids]
+            if matches:
+                window=next((w for w in matches if w.get('is_focused')),matches[0])
+                subprocess.Popen(['niri','msg','action','focus-window','--id',str(window['id'])])
+                return
+        except (OSError,subprocess.SubprocessError,ValueError):pass
+        if info:
+            try:info.launch([],Gdk.Display.get_default().get_app_launch_context())
+            except GLib.Error:pass
     def invoke(self,key,action):
         item=self.live.get(key)
         if not item or action not in item['actions']:return
@@ -168,6 +211,12 @@ class Center:
             if value:v['remaining']-=now()-v['started']
             else:v['started']=now()
         self.refresh()
+    def palette_changed(self,*args):
+        import json,appearance
+        self.menu_alpha=appearance.settings()['menu_opacity']/100
+        try:self.palette=json.loads((Path(__file__).resolve().parents[1]/'palette.json').read_text())
+        except (OSError,ValueError):self.palette={}
+        if hasattr(self,'win'):self.win.queue_draw()
     def ui(self):
         w=self.win=Gtk.Window()
         w.set_app_paintable(True)
@@ -245,7 +294,7 @@ class Center:
             if not item['end'] and not item['actions']:self.close(key,1,False)
         self.preview.clear()
         self.hover=False
-        self.scroll=0
+        self.scroll=self.scroll_goal=0
         if self.history:
             with self.db:self.db.execute('update alerts set unread=0 where unread=1')
             self.shield=Gtk.Window()
@@ -272,29 +321,41 @@ class Center:
         self.refresh()
         return True
     def reload(self):
+        self.row_cache={}
         self.unread=bool(self.db.execute('select 1 from alerts where unread=1 limit 1').fetchone())
         self.count=self.db.execute('select count(*) from alerts').fetchone()[0] if self.history else len(self.preview)
         self.scroll=max(0,min(self.scroll,max(0,self.count*88-self.limit)))
+        self.scroll_goal=min(self.scroll_goal,max(0,self.count*88-self.limit))
+        self.load_visible()
+    def load_visible(self):
         self.first=int(self.scroll//88)
         if self.history:
-            rows=self.db.execute('select * from alerts order by stamp desc,id desc limit 8 offset ?',(self.first,))
+            keys=[r[0] for r in self.db.execute('select id from alerts order by stamp desc,id desc limit 8 offset ?',(self.first,))]
         else:
-            rows=[self.db.execute('select * from alerts where id=?',(k,)).fetchone() for k in self.preview[self.first:self.first+8]]
+            keys=self.preview[self.first:self.first+8]
         self.rows=[]
-        for row in rows:
+        for k in keys:
+            if k in self.row_cache:
+                self.rows.append(self.row_cache[k])
+                continue
+            row=self.db.execute('select * from alerts where id=?',(k,)).fetchone()
             if not row:continue
             key,app,title,body,icon,data,stamp,_=row
             pix=None
             try:
-                if data:
+                if app.casefold()=='blueman' and icon=='battery' and 'buds' in title.casefold():
+                    pix='earbuds'
+                elif data:
                     pix=GdkPixbuf.Pixbuf.new_from_stream_at_scale(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)),64,64,True,None)
                 elif icon and not icon.startswith(('/','file:')):
                     pix=Gtk.IconTheme.get_default().load_icon(icon,64,Gtk.IconLookupFlags.FORCE_SIZE)
             except GLib.Error:pass
             self.rows.append((key,app,title,body,pix,time.strftime('%I:%M %p',time.localtime(stamp)).lstrip('0')))
+            self.row_cache[k]=self.rows[-1]
+        if len(self.row_cache)>32:self.row_cache={row[0]:row for row in self.rows}
     def refresh(self):
         self.schedule()
-        if not self.history and not self.hover:self.scroll=0
+        if not self.history and not self.hover:self.scroll=self.scroll_goal=0
         if not self.preview and not self.history:self.hover=False
         if self.history or self.preview or not self.rows:self.reload()
         else:self.unread=bool(self.db.execute('select 1 from alerts where unread=1 limit 1').fetchone())
@@ -349,6 +410,13 @@ class Center:
         self.slide_start=now()
         if not self.tick:self.tick=self.win.add_tick_callback(self.animate)
     def animate(self,w,clock):
+        if self.scroll!=self.scroll_goal:
+            stamp=clock.get_frame_time()
+            dt=max(0,min(.05,(stamp-self.scroll_stamp)/1e6))
+            self.scroll_stamp=stamp
+            self.scroll+=(self.scroll_goal-self.scroll)*(1-math.exp(-dt/.052))
+            if abs(self.scroll_goal-self.scroll)<.3:self.scroll=self.scroll_goal
+            if int(self.scroll//88)!=self.first:self.load_visible()
         t=min(1,(now()-self.since)/.235)
         self.state=tuple(a+(b-a)*(1-(1-t)**3) for a,b in zip(self.origin,self.goal))
         w.queue_draw()
@@ -361,7 +429,7 @@ class Center:
         if self.clear_progress<1:
             self.clear_progress=min(1,(now()-self.clear_start)/.34)
             if self.clear_progress>=1:self.clear_frame=None
-        if t>=1 and self.slide>=1 and not self.ghosts and self.clear_progress>=1 and self.button_alpha==self.button_goal:
+        if self.scroll==self.scroll_goal and t>=1 and self.slide>=1 and not self.ghosts and self.clear_progress>=1 and self.button_alpha==self.button_goal:
             self.offsets.clear()
             self.tick=0
             if not self.goal[0]:self.rows=[]
@@ -390,11 +458,14 @@ class Center:
             w.queue_draw()
     def wheel(self,w,e):
         if not (self.history or self.hover):return False
-        dy=e.delta_y if e.direction==Gdk.ScrollDirection.SMOOTH else (1 if e.direction==Gdk.ScrollDirection.DOWN else -1)
-        self.reset_motion()
-        self.scroll-=dy*42
-        self.reload()
-        w.queue_draw()
+        if e.direction==Gdk.ScrollDirection.SMOOTH:dy=e.delta_y
+        elif e.direction==Gdk.ScrollDirection.DOWN:dy=1
+        elif e.direction==Gdk.ScrollDirection.UP:dy=-1
+        else:return False
+        if not dy:return True
+        if self.scroll==self.scroll_goal:self.scroll_stamp=w.get_frame_clock().get_frame_time()
+        self.scroll_goal=max(0,min(self.count*88-self.limit,self.scroll_goal-dy*42))
+        if not self.tick and self.scroll!=self.scroll_goal:self.tick=w.add_tick_callback(self.animate)
         return True
     def outside_press(self,w,e):
         self.outside_button=e.button
@@ -417,13 +488,13 @@ class Center:
         elif a:
             key,op=a
             if op is None:self.dismiss(key)
-            else:
-                self.invoke(key,op)
-                if self.history and op=='default':self.toggle()
+            elif op=='default':self.open_card(key)
+            else:self.invoke(key,op)
     def draw(self,w,c):
         c.set_operator(cairo.OPERATOR_CLEAR);c.paint();c.set_operator(cairo.OPERATOR_OVER)
         self.hits=[]
         def ink(col,a=1):
+            col=self.palette.get(col,col)
             c.set_source_rgba(*[int(col[i:i+2],16)/255 for i in (0,2,4)],a)
         def shape(x,y,width,height,r):
             r=min(r,width/2,height/2)
@@ -435,9 +506,10 @@ class Center:
             shape(x+.5,y+.5,width-1,height-1,r)
             if self.glass and col in ('1e1e2e','181825'):
                 tint=cairo.LinearGradient(0,y+height-38,0,y+height-26)
-                for stop,alpha in ((0,.69),(1,.74)):
+                level=.69 if height==28 else self.menu_alpha
+                for stop,alpha in ((0,level),(1,min(1.,level+.05))):
                     if col=='181825':
-                        tint.add_color_stop_rgba(stop,24/255,24/255,37/255,.79)
+                        tint.add_color_stop_rgba(stop,24/255,24/255,37/255,min(1.,level+.10))
                     else:tint.add_color_stop_rgba(stop,30/255,30/255,46/255,alpha)
                 c.set_source(tint)
             else:ink(col,.98)
@@ -548,14 +620,28 @@ class Center:
                             fill.add_color_stop_rgba(stop,30/255,30/255,46/255,amount)
                         shape(2.5,yy+2.5,339,84,14);c.set_source(fill);c.fill()
                 box(2,yy+2,340,85,14,'1e1e2e',True)
-                if pix:
+                if pix=='earbuds':
+                    # Mirrored earbuds in the same blue as the Bluetooth control.
+                    c.save()
+                    c.translate(30,yy+31)
+                    box(-16,-16,32,32,16,'89b4fa')
+                    for side in (-1,1):
+                        c.save();c.scale(side,1)
+                        ink('1e1e2e')
+                        shape(5,-5,3.5,14,1.75);c.fill()
+                        shape(1,-8,9.5,9,4.25);c.fill()
+                        ink('89b4fa')
+                        shape(2.8,-5.5,1.6,4,0.8);c.fill()
+                        c.restore()
+                    c.restore()
+                elif pix:
                     c.save();shape(14,yy+15,32,32,9);c.clip()
                     c.translate(14,yy+15);c.scale(32/pix.get_width(),32/pix.get_height())
                     Gdk.cairo_set_source_pixbuf(c,pix,0,0);c.paint();c.restore()
                 else:
                     box(14,yy+15,32,32,16,'313244')
                     label((app or '?')[0].upper(),14,yy+31,32,15,'b4befe',True,True)
-                if 'default' in actions:self.hits.append((3,yy+3,338,83,(key,'default')))
+                self.hits.append((3,yy+3,338,83,(key,'default')))
                 label(title or app,56,yy+21,188,13,bold=True)
                 label(stamp,249,yy+21,55,10,'a6adc8',center=True)
                 button(312,yy+10,22,22,'×',(key,None),'bac2de')

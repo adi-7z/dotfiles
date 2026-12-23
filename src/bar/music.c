@@ -31,11 +31,12 @@ typedef struct {
 
 struct Music {
     GDBusConnection *bell_bus;
-    guint locate;
+    guint locate, palette_watch;
+    GtkCssProvider *menu_css;
     int bell_x,bell_bottom,bell_width,bell_height;
     gpointer finder,bluetooth,wifi,audio,display,battery;
     GFile *mode;
-    GFileMonitor *mode_watch;
+    GFileMonitor *mode_watch,*gap_watch;
     GtkWidget *strip;
     int bottom_margin,strip_height;
     gpointer bridge;
@@ -180,18 +181,18 @@ static void place_clock(Music *m) {
     gtk_widget_get_allocation(m->section[0],&l);
     gtk_widget_get_allocation(m->section[1],&c);
     gtk_widget_get_allocation(m->section[2],&r);
-    int space=r.x-l.x-l.width-c.width-36;
+    int space=r.x-l.x-l.width-c.width-72;
     if (space<0) return;
     int gap=MIN(8,space/2);
     int origin=m->shifted ? gtk_layer_get_margin(GTK_WINDOW(m->bar),LEFT) : 0;
     int span=m->shifted ? geometry(m).width : gtk_widget_get_allocated_width(m->bar);
     int center=(span-c.width+1)/2-origin;
-    int x=CLAMP(center,l.x+l.width+gap,r.x-c.width-36-gap);
+    int x=CLAMP(center,l.x+l.width+36+gap,r.x-c.width-36-gap);
     RowMotion *row=g_object_get_data(G_OBJECT(m->section[0]),"waybar-row-motion");
     if (row && row->tick) {
-        int end=CLAMP(center,l.x+row->target+gap,r.x-c.width-36-gap);
+        int end=CLAMP(center,l.x+row->target+36+gap,r.x-c.width-36-gap);
         int start=center+row->clock_from;
-        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+gap,r.x-c.width-36-gap);
+        x=CLAMP((int)round(start+(end-start)*row->progress),l.x+l.width+36+gap,r.x-c.width-36-gap);
     }
     if (row) row->clock_offset=x-center;
     if (x!=c.x) {
@@ -205,12 +206,40 @@ static void place_clock(Music *m) {
         int bx=x+c.width+22+(m->shifted?origin:(screen.width-span)/2);
         int bottom=gtk_layer_get_margin(GTK_WINDOW(m->bar),BOTTOM);
         if(bx!=m->bell_x || bottom!=m->bell_bottom || screen.width!=m->bell_width || screen.height!=m->bell_height){
+            g_dbus_connection_emit_signal(m->bell_bus,NULL,"/org/waybar/Bell","org.waybar.Bell",
+                "Customize",g_variant_new("(iiii)",bx-c.width-44,bottom,screen.width,screen.height),NULL);
             m->bell_x=bx;m->bell_bottom=bottom;m->bell_width=screen.width;m->bell_height=screen.height;
             g_dbus_connection_emit_signal(m->bell_bus,NULL,"/org/waybar/Bell","org.waybar.Bell",
                 "Position",g_variant_new("(iiii)",bx,bottom,screen.width,screen.height),NULL);
         }
     }
 }
+static double menu_alpha=.69;
+static void update_menu_tint(Music *m){
+    g_autofree char *path=g_build_filename(g_get_user_config_dir(),"waybar","appearance.json",NULL);
+    g_autofree char *json=NULL;
+    int percent=69;
+    if(g_file_get_contents(path,&json,NULL,NULL)){
+        const char *key=strstr(json,"\"menu_opacity\"");
+        const char *colon=key?strchr(key,':'):NULL;
+        if(colon)percent=CLAMP(atoi(colon+1),35,100);
+    }
+    menu_alpha=percent/100.;
+    char val[G_ASCII_DTOSTR_BUF_SIZE],cal[G_ASCII_DTOSTR_BUF_SIZE],foot[G_ASCII_DTOSTR_BUF_SIZE];
+    g_ascii_dtostr(val,sizeof val,menu_alpha);
+    double body=MIN(1.,menu_alpha/.90);
+    g_ascii_dtostr(cal,sizeof cal,body);
+    g_ascii_dtostr(foot,sizeof foot,MIN(1.,.05/MAX(.001,.90-menu_alpha)));
+    g_autofree char *css=g_strdup_printf(
+        "window.wb-menu.wb-glass menu {background:rgba(30,30,46,%s);}"
+        ".modules-center.expanded {background-color:rgba(30,30,46,%s);"
+        "background-image:linear-gradient(to top,rgba(30,30,46,%s) 26px,transparent 38px);}",val,cal,foot);
+    gtk_css_provider_load_from_data(m->menu_css,css,-1,NULL);
+}
+static void menu_changed(GDBusConnection *bus G_GNUC_UNUSED,const char *sender G_GNUC_UNUSED,
+    const char *path G_GNUC_UNUSED,const char *iface G_GNUC_UNUSED,const char *member G_GNUC_UNUSED,
+    GVariant *args G_GNUC_UNUSED,gpointer data){ update_menu_tint(data); }
+
 static void bell_locate(GDBusConnection *bus G_GNUC_UNUSED,const char *sender G_GNUC_UNUSED,
     const char *path G_GNUC_UNUSED,const char *iface G_GNUC_UNUSED,const char *member G_GNUC_UNUSED,
     GVariant *args G_GNUC_UNUSED,gpointer data){
@@ -222,13 +251,14 @@ static void position(Music *m, int pill_width) {
     GdkRectangle rect=geometry(m);
     if (!m->shifted) m->main_width=gtk_widget_get_allocated_width(m->bar);
     int right_space=m->tray_width+MIN(8,m->tray_width);
-    int main_width=MIN(m->main_width,MAX(1,rect.width-24-pill_width-MIN(8,pill_width)-right_space));
+    int edge=m->strip?0:m->bottom_margin;
+    int main_width=MIN(m->main_width,MAX(1,rect.width-2*edge-pill_width-MIN(8,pill_width)-right_space));
     int requested_height;
     gtk_widget_get_size_request(m->bar,NULL,&requested_height);
     gtk_widget_set_size_request(m->bar,main_width,requested_height);
     int gap=MIN(8,pill_width);
     int left=MAX(0,(rect.width-main_width-pill_width-gap-right_space)/2);
-    if (m->tray_window && !m->tray_closing) gtk_layer_set_margin(GTK_WINDOW(m->tray_window),RIGHT,MAX(12,rect.width-left-pill_width-gap-main_width-right_space));
+    if (m->tray_window && !m->tray_closing) gtk_layer_set_margin(GTK_WINDOW(m->tray_window),RIGHT,MAX(edge,rect.width-left-pill_width-gap-main_width-right_space));
     /* Keep the layer full-sized. Its right edge follows the space reserved
      * by the main bar, even when a tray transition is running too. */
     gtk_layer_set_margin(GTK_WINDOW(m->window),LEFT,left+pill_width-m->pill_width);
@@ -320,7 +350,7 @@ static int music_room(Music *m,int screen) {
     if(!m->section[0] || !m->section[1] || !m->section[2]) return MAX(150,screen-32-m->main_width);
     gtk_widget_get_preferred_width(m->section[0],&fixed,NULL);
     gtk_widget_get_preferred_width(m->section[1],NULL,&clock);
-    clock+=36;
+    clock+=72;
     gtk_widget_get_preferred_width(m->section[2],NULL,&right);
     if(m->app_list) gtk_widget_get_preferred_width(m->app_list,NULL,&apps);
     /* Use the unscrolled list, never the current viewport size. Otherwise
@@ -328,7 +358,7 @@ static int music_room(Music *m,int screen) {
     int normal=m->shifted ? m->main_width : gtk_widget_get_allocated_width(m->bar);
     int left=MIN(fixed+apps,MAX(fixed,normal-clock-right-16));
     int tray=m->tray_target ? m->tray_target+8 : 0;
-    int total=screen-24-tray-8-(left+clock+right+16);
+    int total=screen-2*(m->strip?0:m->bottom_margin)-tray-8-(left+clock+right+16);
     return MAX(150,total);
 }
 static void fit_bar(Music *m) {
@@ -388,30 +418,87 @@ static void triangle(cairo_t *cr,double x,double direction) {
     cairo_close_path(cr);
 }
 
-static gboolean transport_icon(GtkWidget *area,cairo_t *cr,Card *m) {
+typedef struct {
+    guint tick;
+    gint64 pressed, changed;
+    double from, pause;
+    gboolean target;
+} TransportMotion;
+
+static gboolean transport_frame(GtkWidget *area,GdkFrameClock *clock,gpointer data) {
+    TransportMotion *motion=data;
+    gint64 now=gdk_frame_clock_get_frame_time(clock);
+    double t=row_ease((now-motion->changed)/175000.);
+    motion->pause=motion->from+(motion->target-motion->from)*t;
+    gtk_widget_queue_draw(area);
+    if(t<1 || now-motion->pressed<220000) return G_SOURCE_CONTINUE;
+    motion->tick=0;
+    return G_SOURCE_REMOVE;
+}
+
+static void animate_transport(GtkWidget *button,int state) {
+    GtkWidget *area=gtk_bin_get_child(GTK_BIN(button));
+    TransportMotion *motion=g_object_get_data(G_OBJECT(area),"motion");
+    gint64 now=g_get_monotonic_time();
+    if(state<0) motion->pressed=now;
+    else {
+        motion->changed=now;
+        motion->from=motion->pause;
+        motion->target=state;
+        if(!gtk_widget_get_mapped(area)){
+            motion->pause=motion->from=state;
+            return;
+        }
+    }
+    if(!motion->tick)
+        motion->tick=gtk_widget_add_tick_callback(area,transport_frame,motion,NULL);
+}
+
+static gboolean transport_icon(GtkWidget *area,cairo_t *cr,Card *m G_GNUC_UNUSED) {
     int index=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(area),"index"));
     cairo_translate(cr,gtk_widget_get_allocated_width(area)/2.,gtk_widget_get_allocated_height(area)/2.);
     GtkStyleContext *style=gtk_widget_get_style_context(area);
     GdkRGBA color;
     gtk_style_context_get_color(style,gtk_style_context_get_state(style),&color);
     gdk_cairo_set_source_rgba(cr,&color);
-    if (index==1 && m->playing) {
+    TransportMotion *motion=g_object_get_data(G_OBJECT(area),"motion");
+    double t=CLAMP((g_get_monotonic_time()-motion->pressed)/220000.,0.,1.);
+    double pulse=t<.28 ? row_ease(t/.28) : 1-row_ease((t-.28)/.72);
+    double scale=1-.18*pulse+.045*sin(G_PI*t);
+    cairo_scale(cr,scale,scale);
+    if(index==1){
+        double pause=motion->pause;
+        cairo_save(cr);
+        cairo_scale(cr,1-.32*pause,1-.32*pause);
+        triangle(cr,-2,1.3);
+        color.alpha=1-pause;
+        gdk_cairo_set_source_rgba(cr,&color);
+        cairo_fill(cr);
+        cairo_restore(cr);
+        cairo_scale(cr,.68+.32*pause,.68+.32*pause);
         cairo_rectangle(cr,-3.5,-4,2.5,8);
         cairo_rectangle(cr,1,-4,2.5,8);
-    } else if (index==1) {
-        triangle(cr,-2,1.3);
+        color.alpha=pause;
+        gdk_cairo_set_source_rgba(cr,&color);
+        cairo_fill(cr);
     } else {
         double d=index==2 ? 1 : -1;
-        /* Center the pair by its ink centroid, including the inter-arrow gap. */
-        triangle(cr,-4.5*d,d);
-        triangle(cr,1.5*d,d);
+        double travel=row_ease(t);
+        // The leading arrow exits as a new one takes its place.
+        for(int i=-1;i<=1;i++){
+            color.alpha=i<0?travel:i>0?1-travel:1;
+            if(color.alpha<=0)continue;
+            gdk_cairo_set_source_rgba(cr,&color);
+            triangle(cr,(-4.5+6*(i+travel))*d,d);
+            cairo_fill(cr);
+        }
     }
-    cairo_fill(cr);
     return TRUE;
 }
 
 static void control(GtkWidget *w, Card *m) {
     if (!m->active) return;
+    animate_transport(w,-1);
     select_card(m);
     if (w==m->buttons[0]) playerctl_player_previous(m->active,NULL);
     else if (w==m->buttons[2]) playerctl_player_next(m->active,NULL);
@@ -451,6 +538,7 @@ static void make_card(Card *m,Music *owner) {
         GtkWidget *area=gtk_drawing_area_new();
         gtk_container_add(GTK_CONTAINER(m->buttons[i]),area);
         g_object_set_data(G_OBJECT(area),"index",GINT_TO_POINTER(i));
+        g_object_set_data_full(G_OBJECT(area),"motion",g_new0(TransportMotion,1),g_free);
         g_signal_connect(area,"draw",G_CALLBACK(transport_icon),m);
         atk_object_set_name(gtk_widget_get_accessible(m->buttons[i]),tips[i]);
         gtk_box_pack_start(GTK_BOX(m->row),m->buttons[i],FALSE,FALSE,0);
@@ -519,8 +607,8 @@ static void update_card(Card *m, PlayerctlPlayer *chosen) {
     }
     if (meta) g_variant_unref(meta);
     gboolean playing=state==PLAYERCTL_PLAYBACK_STATUS_PLAYING;
+    if(m->playing!=playing) animate_transport(m->buttons[1],playing);
     m->playing=playing;
-    gtk_widget_queue_draw(m->buttons[1]);
     gtk_widget_set_sensitive(m->buttons[0],prev);
     gtk_widget_set_sensitive(m->buttons[1],playing ? pause : play);
     gtk_widget_set_sensitive(m->buttons[2],next);
@@ -872,11 +960,18 @@ static gboolean start(gpointer data) {
     g_signal_connect(m->window,"draw",G_CALLBACK(apply_card_blur),m);
     g_signal_connect(m->window,"unmap",G_CALLBACK(unmap_music),m);
     gtk_widget_show_all(m->reveal);
+    update_tones(m->bar,m);
+    g_signal_connect(m->bar,"style-updated",G_CALLBACK(update_tones),m);
     start_tray(m);
     compact_start(m);
     find_attach(m);
+    m->menu_css=gtk_css_provider_new();
+    update_menu_tint(m);
+    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(m->menu_css),801);
     m->bell_bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
     if(m->bell_bus){
+        m->palette_watch=g_dbus_connection_signal_subscribe(m->bell_bus,NULL,"org.waybar.Bell","Palette",
+            "/org/waybar/Bell",NULL,G_DBUS_SIGNAL_FLAGS_NONE,menu_changed,m,NULL);
         m->locate=g_dbus_connection_signal_subscribe(m->bell_bus,NULL,"org.waybar.Bell","Locate",
             "/org/waybar/Bell",NULL,G_DBUS_SIGNAL_FLAGS_NONE,bell_locate,m,NULL);
         place_clock(m);
@@ -916,6 +1011,11 @@ void wbcffi_deinit(void *data) {
     Music *m=data;
     if (m->menu_hook) g_signal_remove_emission_hook(g_signal_lookup("insert",GTK_TYPE_MENU_SHELL),m->menu_hook);
     bt_detach(m);
+    if(m->menu_css){
+        gtk_style_context_remove_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(m->menu_css));
+        g_clear_object(&m->menu_css);
+    }
+    if(m->palette_watch)g_dbus_connection_signal_unsubscribe(m->bell_bus,m->palette_watch);
     if(m->locate)g_dbus_connection_signal_unsubscribe(m->bell_bus,m->locate);
     g_clear_object(&m->bell_bus);
     find_clear(m);

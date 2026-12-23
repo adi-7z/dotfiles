@@ -431,7 +431,7 @@ menu, .csd menu, window.wb-menu menu {
     border-radius: 10px;
     padding: 4px;
 }
-window.wb-menu.wb-glass menu { background: rgba(36,36,54,0.91); }
+window.wb-menu.wb-glass menu { background: rgba(30,30,46,0.72); }
 menu menuitem {
     color: @text;
     background: transparent;

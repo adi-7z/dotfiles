@@ -39,6 +39,29 @@ static gboolean draw_popup(GtkWidget *w,cairo_t *cr G_GNUC_UNUSED,gpointer unuse
     return FALSE;
 }
 
+static void menu_glass(GtkWidget *layer,CardBlur *blur,gboolean enabled){
+    PopupMask *mask=g_object_get_data(G_OBJECT(layer),"wb-popup-mask");
+    if(!enabled){
+        if(mask){
+            ext_background_effect_surface_v1_set_blur_region(mask->effect,NULL);
+            mask->width=0;
+        }
+        return;
+    }
+    if(!mask){
+        if(!blur->capable || !blur->manager)return;
+        struct wl_surface *surface=gdk_wayland_window_get_wl_surface(gtk_widget_get_window(layer));
+        if(!surface)return;
+        mask=g_new0(PopupMask,1);
+        mask->radius=10;
+        mask->compositor=blur->compositor;
+        mask->effect=ext_background_effect_manager_v1_get_background_effect(blur->manager,surface);
+        g_object_set_data_full(G_OBJECT(layer),"wb-popup-mask",mask,drop_popup);
+        g_signal_connect(layer,"unmap",G_CALLBACK(hide_popup),NULL);
+    }
+    draw_popup(layer,NULL,NULL);
+}
+
 // GtkButtons and scales have input-only windows. Never set the hand on
 // a shared parent window, which also covers gaps and passive indicators.
 static void hand_window(GdkWindow *win,GtkWidget *w,GdkCursor *hand) {
@@ -92,11 +115,11 @@ static gboolean popup_map(GSignalInvocationHint *hint G_GNUC_UNUSED,guint n G_GN
     // Avoid a rectangular flash when compositor blur outlives the menu.
     if(menu && b->tray && gtk_widget_get_mapped(b->tray) &&
        !gtk_menu_shell_get_parent_shell(GTK_MENU_SHELL(child))) {
-        menu_begin(w,b->tray);
+        menu_begin(w,b);
         return TRUE;
     }
     if(!b->capable || !gtk_widget_get_window(w) || g_object_get_data(G_OBJECT(w),"wb-popup-mask")) {
-        if(menu) menu_begin(w,b->tray);
+        if(menu) menu_begin(w,b);
         return TRUE;
     }
     struct wl_surface *s=gdk_wayland_window_get_wl_surface(gtk_widget_get_window(w));
@@ -112,7 +135,7 @@ static gboolean popup_map(GSignalInvocationHint *hint G_GNUC_UNUSED,guint n G_GN
         g_object_set_data(G_OBJECT(w),"wb-popup-connected",GINT_TO_POINTER(1));
     }
     gtk_style_context_add_class(ctx,"wb-glass");
-    if(menu) menu_begin(w,b->tray);
+    if(menu) menu_begin(w,b);
     return TRUE;
 }
 

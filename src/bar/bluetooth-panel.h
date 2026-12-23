@@ -1,6 +1,6 @@
 /* Bluetooth is the first expandable right-hand control. Draw the trigger
  * itself in the bottom row so the live battery meter stays in place. */
-enum { BT_FOOT=28, BT_INSET=13, BT_EDGE=3, BT_RADIUS=15,
+enum { BT_FOOT=28, BT_INSET=13, BT_EDGE=3, BT_RADIUS=15, WIFI_RADIUS=14,
        BT_ROW=2*(BT_RADIUS+BT_EDGE-1), BT_FIRST=30+BT_ROW/2 };
 enum { BT_FADE_US=155000 };
 enum { B_CLOSE=100,B_DETAILS,B_BACK,B_CONFIRM,B_REJECT,B_ACCEPT,B_MORE,B_WAIT };
@@ -151,7 +151,7 @@ static void bt_hit_add(BtPanel *p,cairo_t *cr,int action,const char *path,int x,
         }else if(h==26){
             find_round(cr,x,y+2,w,22,11);
         }else{
-            int radius=h==BT_ROW?BT_RADIUS:15;
+            int radius=h==BT_ROW?(p->wireless?WIFI_RADIUS:BT_RADIUS):15;
             find_round(cr,x,y+h/2-radius,w,2*radius,radius);
         }
         cairo_set_source_rgba(cr,.72,.78,1,.10*a);cairo_fill(cr);
@@ -266,17 +266,9 @@ static void bt_footer(BtPanel *p,cairo_t *cr,PangoLayout *l,int h,BtDevice *d){
             bt_tool(p,cr,l,h,0,BT_CANCEL,NULL,"",BT_PINK);
         else {
             int action=b->job?0:b->scanning?BT_STOP:BT_SCAN;
-            const char *label=b->scanning?"Scanning":"Scan";
-            card_font(l,BT_SMALL);
-            pango_layout_set_width(l,-1);
-            pango_layout_set_text(l,label,-1);
-            int text_width;
-            pango_layout_get_pixel_size(l,&text_width,NULL);
-            int width=MIN(w/2-30,text_width+36);
-            bt_hit_add(p,cr,action,NULL,BT_EDGE,y-13,width,26);
-            bt_label(cr,l,BT_ICON,b->scanning?"":"",BT_EDGE+14,y,22,
+            bt_hit_add(p,cr,action,NULL,1,y-13,26,26);
+            bt_label(cr,l,"JetBrainsMonoNL Nerd Font Propo 14px",b->scanning?"":"󰑓",14,y,22,
                 !action?BT_DIM:b->scanning?BT_PINK:BT_BLUE,FALSE);
-            bt_label(cr,l,BT_SMALL,label,BT_EDGE+26,y,width-32,BT_DIM,TRUE);
         }
     }
 }
@@ -464,7 +456,7 @@ static int bt_hit(BtPanel *p,double x,double y){
     for(int i=p->count-1;i>=0;i--){
         BtHit *h=p->hits+i;
         if(p->sound && (h->action==A_DEVICE || h->action==A_APP_MUTE || h->action==A_APP_LEVEL) && (y<A_HEAD || y>=A_HEAD+BT_ROW*p->rows))continue;
-        if(!p->battery && !p->display && !p->sound && !p->selected && (p->wireless || !p->session->prompt) && (h->action==W_JOIN||h->action==B_DETAILS||
+        if(!p->battery && !p->display && !p->sound && !p->selected && (p->wireless || !p->session->prompt) && (h->action==W_JOIN||h->action==W_INFO||h->action==W_PORTAL||h->action==B_DETAILS||
             h->action==BT_CONNECT||h->action==BT_DISCONNECT||h->action==BT_PAIR)
             && (y<30 || y>=30+BT_ROW*p->rows))continue;
         if(x>=h->x&&x<h->x+h->w&&y>=h->y&&y<h->y+h->h)return i;
@@ -673,7 +665,7 @@ static void bt_open(BtPanel *p){
     for(guint i=0;i<G_N_ELEMENTS(others);i++)if(others[i] && others[i]!=p && others[i]->layer.win)bt_destroy(others[i]);
     if(m->calendar.outside)month_close(&m->calendar);
     power_close(&m->power);
-    int width=p->battery?204:p->display?220:p->wireless?314:282;
+    int width=p->battery?204:p->display?220:282;
     if(!panel_create(&p->layer,m,p->trigger,width)){if(p->wireless)wifi_settings();else if(!p->sound && !p->display && !p->battery)bt_sidebar();return;}
     p->fraction=p->from=p->level=p->level_goal=p->level_from=0;
     p->offset=p->scroll_from=p->scroll=0;

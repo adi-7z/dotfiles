@@ -93,6 +93,7 @@ layout {
 
 spawn-at-startup "/usr/bin/timeout" "22" "@HOME@/.local/libexec/login-fade" "--restore"
 spawn-at-startup "waybar"
+spawn-sh-at-startup "exec ~/.config/waybar/scripts/customize.py"
 spawn-sh-at-startup "if test -f ~/Pictures/wall.png; then exec swaybg -i ~/Pictures/wall.png -m fill; else exec swaybg -c '#1e1e2e'; fi"
 spawn-at-startup "/usr/lib/soteria-polkit/soteria"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
@@ -132,7 +133,7 @@ layer-rule {
 
 // Keep the client-defined rounded mask and blur the windows behind it.
 layer-rule {
-    match namespace="^bar-(controls|search|notifications)$"
+    match namespace="^bar-(controls|search|notifications|appearance|tray-menu)$"
     background-effect { xray false; }
 }
 
@@ -164,6 +165,15 @@ window-rule {
     open-floating true
 }
 
+// Float standalone dialogs that don't advertise a parent.
+window-rule {
+    match app-id=r#"(?i)^(customize\.py|zenity|yad|kdialog|qarma|pinentry(-gtk-2|-gnome3)?|polkit-gnome-authentication-agent-1|xdg-desktop-portal-kde|org\.freedesktop\.impl\.portal\.desktop\.kde)$"#
+    match title=r#"(?i)^(wallpaper folder|open|save|save as|save (file|image|page|attachment) as|save changes\??|file chooser|select destination|choose location|select location|upload files?|file upload|export as|print|print preview|page setup|preferences|properties|authentication required|authenticate|enter password|unlock keyring|permission request|confirm deletion|confirm overwrite|replace file\??|new folder|create folder|rename file|rename folder|connect to server|open with|select an application)(…|\.\.\.)?$"#
+    match title=r#"(?i)^(open|save|select|choose|browse for|import|export|attach) (an? |the )?(files?|folders?|directory|documents?|images?|pictures?|videos?|attachments?|archives?|projects?|wallpaper)(…|\.\.\.)?$"#
+    match title=r#"(?i)^(open file|save as|select folder|choose folder|print|authentication required|file properties) (—|–|-) .+$"#
+    open-floating true
+}
+
 window-rule {
     match app-id=r#"(?i)^(org\.qbittorrent\.qBittorrent|qbittorrent|org\.telegram\.desktop|telegram-desktop|zapfast|ytm-rs|vlc|org\.kde\.haruna|haruna)$"# title=r#"(?i)^(settings|preferences|options|add new torrent|open media|adjustments and effects|media information)( [—-] .*)?$"#
     open-floating true
@@ -171,17 +181,41 @@ window-rule {
 
 window-rule {
     match app-id="^kitty$"
+    draw-border-with-background false
+    opacity 1.00 // desktop-opacity: 1.00
     background-effect {
         blur true
     }
 }
 
+// File management, transfers and desktop utilities.
 window-rule {
-    match app-id=r#"(?i)^(org\.gnome\.Nautilus|nautilus)$"#
-    opacity 0.94
-    background-effect {
-        blur true
-    }
+    match app-id=r#"(?i)^(org\.gnome\.(Nautilus|DiskUtility|FileRoller)|nautilus|nemo|gnome-disks|file-roller|gparted(bin)?)$"#
+    match app-id=r#"(?i)^(org\.qbittorrent\.qBittorrent|qbittorrent|localsend|localsend_app|org\.localsend\.localsend_app|yt-dlp-gui)$"#
+    match app-id=r#"(?i)^(qt[56]ct|kvantummanager|nwg-look|blueman(-manager|-adapters)?|org\.blueman\.(Manager|Adapters)|nm-connection-editor|pavucontrol|org\.pulseaudio\.pavucontrol|io\.github\.knightinfected\.PipeWireControlCenter)$"#
+    exclude is-window-cast-target=true
+    draw-border-with-background false
+    opacity 0.94 // desktop-opacity: 0.94
+    background-effect { blur true; xray true; }
+}
+
+// Keep dense text high contrast. Leave video calls and media overlays opaque.
+window-rule {
+    match app-id=r#"(?i)^(chatgpt|com\.openai\.chatgpt|zapfast|org\.telegram\.desktop|telegram-desktop)$"#
+    exclude title=r#"(?i)(picture[- ]?in[- ]?picture|^pip$|media viewer|video (call|player)|voice call|screen shar)"#
+    exclude is-window-cast-target=true
+    draw-border-with-background false
+    opacity 0.96 // desktop-opacity: 0.96
+    background-effect { blur true; xray true; }
+}
+
+window-rule {
+    match app-id=r#"(?i)^(ai\.opencode\.desktop|opencode-desktop|com\.microsoft\.VSCode|code|code-oss|sublime_text|sublime-text)$"#
+    exclude title=r#"(?i)\.(png|jpe?g|webp|gif|svg|mp4|webm|pdf)( |$)"#
+    exclude is-window-cast-target=true
+    draw-border-with-background false
+    opacity 0.97 // desktop-opacity: 0.97
+    background-effect { blur true; xray true; }
 }
 
 window-rule {

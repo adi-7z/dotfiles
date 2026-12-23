@@ -1,0 +1,13 @@
+/* Right control accents, 11 lightness points darker and 20% less saturated than the original palette. */
+@define-color control_green #86cc7f;
+@define-color control_blue #6495e8;
+@define-color control_maroon #d67d8b;
+@define-color control_yellow #e9cb87;
+@define-color control_peach #e79462;
+@define-color control_mauve #ae7fe5;
+@define-color control_teal #73cbbd;
+@define-color control_surface2 #484a57;
+@define-color control_volume #cf959f;
+@define-color control_brightness #d4c6a2;
+@define-color control_wifi #87a8e6;
+@define-color control_bton #8ba8e5;

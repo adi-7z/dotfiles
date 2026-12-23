@@ -224,6 +224,12 @@ static gboolean check_tray(gpointer data) {
     }
     return G_SOURCE_CONTINUE;
 }
+static void tray_visibility(GtkWidget *window,GParamSpec *pspec G_GNUC_UNUSED, Music *m) {
+    if (gtk_widget_get_visible(window))
+        g_clear_handle_id(&m->tray_watch,g_source_remove);
+    else if (!m->tray_watch)
+        m->tray_watch = g_timeout_add_seconds(1,check_tray,m);
+}
 static void start_tray(Music *m) {
     m->tray_box=find_tray(m->bar);
     if (!m->tray_box) return;
@@ -262,7 +268,8 @@ static void start_tray(Music *m) {
     gtk_widget_add_events(m->tray_window,GDK_ENTER_NOTIFY_MASK|GDK_LEAVE_NOTIFY_MASK);
     g_signal_connect(w,"enter-notify-event",G_CALLBACK(tray_cross),m);
     g_signal_connect(w,"leave-notify-event",G_CALLBACK(tray_cross),m);
-    m->tray_watch=g_timeout_add_seconds(1,check_tray,m);
+    g_signal_connect(w,"notify::visible",G_CALLBACK(tray_visibility),m);
+    tray_visibility(GTK_WIDGET(w),NULL,m);
     queue_tray(m);
 }
 static void stop_tray(Music *m) {

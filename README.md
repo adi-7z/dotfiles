@@ -20,6 +20,7 @@
 | Bluetooth | Scan, connect and confirm pairing codes inline. Open ⓘ to trust or forget a device. |
 | Wi-Fi | Choose a network and enter its password inline. |
 | Brightness | Adjust the backlight and night light warmth. Use the bottom-right switch to toggle night light. |
+| Sliders beside clock | Wallpaper, gaps, borders, blur and control order. [Appearance guide](docs/appearance.md) |
 | Clock | Scroll through months. Click again or outside to close. |
 | Battery | Check battery health, power, remaining time, CPU, RAM and disk usage. Click the profile to switch modes. |
 | Power | Lock, log out, sleep, restart or shut down. |
@@ -62,4 +63,4 @@ cd ~/dotfiles
 ./dot undo
 ```
 
-Each undo restores one batch, newest first. Save any local edits first. Backups live in `~/.local/state/niri-dotfiles/`. Packages and optional GSettings changes are separate.
+Each undo restores one batch, newest first. Manual edits are copied to the batch’s `before-undo` directory. Backups live in `~/.local/state/niri-dotfiles/`. Packages and optional GSettings changes are separate.
