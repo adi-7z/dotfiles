@@ -42,7 +42,7 @@ Run these commands from the repository root. The default bar width is 1235 logic
 
 Keep the distro Swaylock package and its PAM configuration installed. The custom locker is selected only for Arch's `swaylock-1.8.6-1` and falls back to the system locker on other versions. For a new system, test locking and unlocking before relying on it. Sidebar system integrations require their corresponding packages. The mpv module expects Hikari and uosc installed separately. Shell and defaults can replace existing preferences, so preview them first.
 
-The repo excludes the wallpaper, fonts, browser profiles, network and Bluetooth credentials, keyrings, histories, clipboard data, window snapshots, caches and local backups. It leaves boot, login manager, system services and hardware policies alone. The [VivoBook fan controller](https://github.com/adi-7z/vivobook-fan) is a separate device-specific project.
+The repo excludes the wallpaper, fonts, browser profiles, network and Bluetooth credentials, keyrings, histories, clipboard data, window snapshots, caches and local backups. It leaves boot, login manager, system services and hardware policies alone. The [VivoBook fan controller](https://github.com/adi-7z/x1607-linux-v1/tree/main/fan) is a separate device-specific project.
 
 ## Check a clean restore
 
